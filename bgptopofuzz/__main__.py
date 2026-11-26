@@ -44,6 +44,27 @@ def parser():
     project.add_argument("compiled")
     project.add_argument("--output", required=True)
     project.add_argument("--catalog")
+    malformed = commands.add_parser("project-malformed", help="project one explicit malformed UPDATE case")
+    malformed.add_argument("compiled")
+    malformed.add_argument("projection")
+    malformed.add_argument("case_id")
+    malformed.add_argument("--catalog", required=True)
+    malformed.add_argument("--output", required=True)
+    gobgp = commands.add_parser("run-gobgp-case", help="run one GoBGP malformed case with runtime evidence")
+    gobgp.add_argument("compiled")
+    gobgp.add_argument("projection")
+    gobgp.add_argument("gobgp_binary")
+    gobgp.add_argument("--gobgp-cli", required=True)
+    gobgp.add_argument("--protofuzzer", required=True)
+    gobgp.add_argument("--output", required=True)
+    gobgp_observe = commands.add_parser("observe-gobgp", help="collect GoBGP session and RIB evidence")
+    gobgp_observe.add_argument("--gobgp-cli", required=True)
+    gobgp_observe.add_argument("--socket", required=True)
+    gobgp_observe.add_argument("--peer", required=True)
+    gobgp_observe.add_argument("--prefix", required=True)
+    gobgp_observe.add_argument("--output", required=True)
+    gobgp_observe.add_argument("--settle", action="store_true")
+    gobgp_observe.add_argument("--allow-not-established", action="store_true")
     observe = commands.add_parser("observe-frr", help="collect a stable FRR Observation")
     observe.add_argument("compiled")
     observe.add_argument("runtime")
@@ -127,6 +148,29 @@ def main(argv=None):
             summary = {"status": "PROJECTED", "output": args.output,
                        "seeds": len(manifest["ordered_seeds"]),
                        "projection_sha256": manifest["projection_sha256"]}
+        elif args.command == "project-malformed":
+            from .malformed import project_malformed_case
+            cases = read_json(args.catalog)
+            case = next((case for case in cases if case["id"] == args.case_id), None)
+            if case is None:
+                raise ExperimentError("unknown malformed case " + args.case_id)
+            manifest = project_malformed_case(args.compiled, args.projection, case, args.output)
+            summary = {"status": "PROJECTED", "output": args.output,
+                       "case": args.case_id, "projection_sha256": manifest["projection_sha256"]}
+        elif args.command == "run-gobgp-case":
+            from .gobgp_experiment import run_case
+            record = run_case(args.compiled, args.projection, args.gobgp_binary, args.output,
+                              gobgp_cli=args.gobgp_cli, protofuzzer=args.protofuzzer)
+            summary = {"status": record["oracle"]["verdict"], "output": args.output,
+                       "case": record["case"], "stack": record["stack"]["version"]}
+        elif args.command == "observe-gobgp":
+            from .gobgp_experiment import observe_gobgp
+            observation = observe_gobgp(args.gobgp_cli, args.socket, args.peer,
+                                        args.prefix, settle=args.settle,
+                                        require_established=not args.allow_not_established)
+            write_json(args.output, observation)
+            summary = {"status": observation["status"], "output": args.output,
+                       "stable": observation["stable"]}
         elif args.command == "observe-frr":
             from .frr_observer import collect_stable
             from pathlib import Path

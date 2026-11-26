@@ -381,6 +381,31 @@ def parse_update(data, four_octet):
     }
 
 
+def parse_malformed_update(data):
+    require(len(data) >= 23, "malformed UPDATE is too short")
+    withdrawn = int.from_bytes(data[19:21], "big")
+    total_attributes = int.from_bytes(data[21:23], "big")
+    require(23 + withdrawn + total_attributes <= len(data), "UPDATE lengths exceed message size")
+    offset = 23 + withdrawn
+    end = offset + total_attributes
+    attributes = []
+    while offset < end:
+        require(offset + 3 <= end, "truncated path attribute")
+        flags = data[offset]
+        attr_type = data[offset + 1]
+        extended = bool(flags & 0x10)
+        length_size = 2 if extended else 1
+        length = int.from_bytes(data[offset + 2:offset + 2 + length_size], "big")
+        value_start = offset + 2 + length_size
+        value_end = value_start + length
+        require(value_end <= end, "path attribute length exceeds attribute region")
+        attributes.append({"flags": flags, "type": attr_type,
+                           "value": data[value_start:value_end].hex(" ")})
+        offset = value_end
+    require(offset == end, "attribute region has trailing bytes")
+    return {"attributes": attributes, "nlri_hex": data[end:].hex(" ")}
+
+
 def wire_records(sequence, binding, seed):
     packets = []
     for index, packet in enumerate(sequence.findall("Packet")):
@@ -395,8 +420,11 @@ def wire_records(sequence, binding, seed):
         if data[18] == 1:
             record["open"] = parse_open(data)
         elif data[18] == 2:
-            record["update"] = parse_update(data, any(
-                capability["code"] == 65 for capability in binding["open"]["capabilities"]))
+            if "malformed" in seed:
+                record["update"] = parse_malformed_update(data)
+            else:
+                record["update"] = parse_update(data, any(
+                    capability["code"] == 65 for capability in binding["open"]["capabilities"]))
         packets.append(record)
     require([record["type"] for record in packets] == [1, 4, 2],
             "base Sequence must be OPEN, KEEPALIVE, UPDATE")
@@ -416,13 +444,14 @@ def wire_records(sequence, binding, seed):
             "wire OPEN capabilities/AS4 differ from binding")
     require(packets[1]["length"] == 19, "KEEPALIVE must be exactly 19 bytes")
     update = packets[2]["update"]
-    require(update["as_path"] == seed["as_path"], "wire AS_PATH differs from seed")
-    require(update["next_hop"] == seed["next_hop"], "wire NEXT_HOP differs from seed")
-    if "med" in seed:
-        require(update["med"] == seed["med"], "wire MED differs from seed")
-    if "aigp" in seed:
-        require(update["aigp"] == seed["aigp"], "wire AIGP metric differs from seed")
-    require(update["prefix"] == seed["prefix"], "wire NLRI differs from seed")
+    if "malformed" not in seed:
+        require(update["as_path"] == seed["as_path"], "wire AS_PATH differs from seed")
+        require(update["next_hop"] == seed["next_hop"], "wire NEXT_HOP differs from seed")
+        if "med" in seed:
+            require(update["med"] == seed["med"], "wire MED differs from seed")
+        if "aigp" in seed:
+            require(update["aigp"] == seed["aigp"], "wire AIGP metric differs from seed")
+        require(update["prefix"] == seed["prefix"], "wire NLRI differs from seed")
     sequence_bytes = b"".join(bytes.fromhex(record["hex"]) for record in packets)
     return packets, hashlib.sha256(sequence_bytes).hexdigest()
 

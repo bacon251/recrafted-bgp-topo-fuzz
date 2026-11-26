@@ -570,12 +570,124 @@ def baseline_issues(before, materialized, probe):
     return problems
 
 
-def evaluate_seed(before, after, constraints, materialized, probe_id):
+def malformed_disposition(before, after, constraints, materialized, probe, case):
+    problems = check_common(before, materialized, probe, False)
+    problems += check_common(after, materialized, probe, True)
+    problems += baseline_issues(before, materialized, probe)
+    injection = materialized["injection"]
+    dut = injection["dut"]
+    session = next(session for session in materialized["topology"]["sessions"]
+                   if session["id"] == injection["session"])
+    speaker_side = "left" if session["left"] == injection["speaker"] else "right"
+    speaker = session[speaker_side + "_endpoint"]["ip"]
+    expected = {"route": "accepted", "attribute": "attribute-discard"}
+    actual = {"stages": []}
+    events = []
+    if case["disposition"] != "attribute-discard" or "aigp" not in probe:
+        problems.append(issue("R4:MALFORMED_DISPOSITION", "UNSUPPORTED_DISPOSITION",
+                              "only AIGP attribute-discard is supported"))
+        return {"schema_version": "bgptopofuzz.route-set-verdict/v1", "probe": probe["id"],
+                "verdict": "INCOMPLETE", "rules": [], "issues": problems,
+                "witnesses": [], "finding": None}
+    try:
+        node = after["nodes"][dut]
+        node["name"] = dut
+        checked_sessions(node, (speaker,))
+        for stage in ("adj_in", "rib"):
+            table = view(node, stage, speaker if stage == "adj_in" else None,
+                         node.get("adj_in_semantics") if stage == "adj_in" else None)
+            candidates = paths(table, probe["prefix"])
+            actual["stages"].append({"stage": stage, "paths": candidates})
+            if not candidates:
+                events.append(issue("R4:MALFORMED_DISPOSITION", "MALFORMED_ROUTE_WITHDRAWN",
+                                    "malformed AIGP caused route withdrawal in " + stage))
+            for path in candidates:
+                if path.get("aigp") is not None:
+                    events.append(issue("R4:MALFORMED_DISPOSITION", "MALFORMED_ATTRIBUTE_NOT_DISCARDED",
+                                        "AIGP remains present in " + stage))
+        for candidate_session in materialized["topology"]["sessions"]:
+            if candidate_session["id"] == injection["session"] or dut not in (
+                    candidate_session["left"], candidate_session["right"]):
+                continue
+            peer_node = candidate_session["right"] if candidate_session["left"] == dut \
+                else candidate_session["left"]
+            nodes = {item["id"]: item for item in materialized["topology"]["nodes"]}
+            if nodes[peer_node]["kind"] != "router":
+                continue
+            peer_side = "right" if candidate_session["left"] == dut else "left"
+            peer = candidate_session[peer_side + "_endpoint"]["ip"]
+            checked_sessions(node, (peer,))
+            downstream_name = constraints["address_nodes"][peer]
+            downstream = after["nodes"][downstream_name]
+            downstream["name"] = downstream_name
+            local_address = constraints["nodes"][dut]["peers"][peer]["local_address"]
+            checked_sessions(downstream, (local_address,))
+            received = paths(view(downstream, "adj_in", local_address,
+                                  downstream.get("adj_in_semantics")), probe["prefix"])
+            actual["stages"].append({"stage": "downstream_adj_in", "paths": received})
+            if not received:
+                events.append(issue("R5:MALFORMED_DISPOSITION", "MALFORMED_ROUTE_WITHDRAWN",
+                                    "malformed AIGP route is absent downstream"))
+            for path in received:
+                if path.get("aigp") is not None:
+                    events.append(issue("R5:MALFORMED_DISPOSITION", "MALFORMED_ATTRIBUTE_NOT_DISCARDED",
+                                        "AIGP remains present downstream"))
+    except (KeyError, ObservationError, PolicyError, ValueError) as error:
+        problems.append(issue("R4:MALFORMED_DISPOSITION", "OBSERVATION_OR_POLICY_INCOMPLETE", str(error)))
+    fatal_prerequisites = {
+        "OBSERVATION_SCHEMA", "OBSERVATION_INCOMPLETE", "EXPERIMENT_MISMATCH",
+        "RAW_EVIDENCE_MISSING", "WIRE_INPUT_MISSING", "WIRE_PROBE_MISMATCH",
+        "WIRE_HASH_MISSING", "UNSUPPORTED_OPERATION", "INVALID_BASELINE",
+    }
+    if any(problem["code"] in fatal_prerequisites for problem in problems):
+        verdict = "INCOMPLETE"
+    elif events:
+        verdict = "CONSTRAINT_VIOLATION"
+    elif problems:
+        verdict = "INCOMPLETE"
+    else:
+        verdict = "NO_VIOLATION"
+    status = "CONSTRAINT_VIOLATION" if events else "SATISFIED"
+    rule_result = result("R4:R5:MALFORMED_DISPOSITION", status, expected, actual,
+                         ["adj_in", "rib", "downstream_adj_in"],
+                         "import.permit" if not events else None)
+    witnesses = ["import.permit"] if not events else []
+    export_witness = False
+    if not events:
+        try:
+            source = unique_path(paths(view(node, "rib"), probe["prefix"]),
+                                 "malformed accepted source")
+            configured = constraints["nodes"][dut]["peers"][speaker]
+            if evaluate_assignment(configured["import"], source)["allowed"]:
+                export_witness = True
+        except (KeyError, ObservationError, PolicyError, ValueError) as error:
+            problems.append(issue("R1:IMPORT_ROUTE_SET", "OBSERVATION_OR_POLICY_INCOMPLETE", str(error)))
+            verdict = "INCOMPLETE"
+    if export_witness:
+        witnesses.append("export.permit")
+    finding = None
+    if verdict == "CONSTRAINT_VIOLATION":
+        finding = {"probe": probe["id"], "events": events,
+                   "reason": "Malformed AIGP was not processed as attribute-discard."}
+    return {
+        "schema_version": "bgptopofuzz.route-set-verdict/v1",
+        "probe": probe["id"],
+        "verdict": verdict,
+        "rules": [rule_result],
+        "issues": problems + events,
+        "witnesses": sorted(witnesses),
+        "finding": finding,
+    }
+
+
+def evaluate_seed(before, after, constraints, materialized, probe_id, malformed_case=None):
     injection = materialized["injection"]
     dut = injection["dut"]
     probe = next((item for item in injection["probes"] if item["id"] == probe_id), None)
     if probe is None:
         raise ValueError("unknown probe " + probe_id)
+    if malformed_case is not None:
+        return malformed_disposition(before, after, constraints, materialized, probe, malformed_case)
     session = next(session for session in materialized["topology"]["sessions"]
                    if session["id"] == injection["session"])
     speaker_side = "left" if session["left"] == injection["speaker"] else "right"

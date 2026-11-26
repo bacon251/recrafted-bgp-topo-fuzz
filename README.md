@@ -15,7 +15,7 @@
 - rootless 在线 Observation、before/after/cleaned、独立 pcap、组内恢复和固定重放；
 - 单栈 route-set、MED 过滤/转换/保持、合法 AIGP metric 解析/保持，以及受限双候选 MED 选路 FeatureCard。
 
-**当前边界**：没有通用属性 AST、AIGP best-path、完整 BGP tie-break 或 malformed 属性验收。Batfish/daemon `SATISFIED` 证明配置证据；`CONSTRAINT_VIOLATION` fixture 是 checker 负例；真实组级 `NO_VIOLATION` 只覆盖对应 FeatureCard，不是协议整体正确性证明。最新标准测试为176项 unittest 通过。
+**当前边界**：没有通用属性 AST、AIGP best-path 或完整 BGP tie-break。malformed 验收目前限定为 `todo/07-malformed-attribute-findings.md` 中的五类输入。Batfish/daemon `SATISFIED` 证明配置证据；`CONSTRAINT_VIOLATION` fixture 是 checker 负例；真实组级 `NO_VIOLATION` 只覆盖对应 FeatureCard，不是协议整体正确性证明。最新标准测试为216项 unittest 通过。
 
 ## 快速开始
 
@@ -114,7 +114,9 @@ python3 -m bgptopofuzz project-fuzzer build/t06-med --output build/t06-med-fuzze
 
 MED 配置同时包含 `match metric`、`set metric` 和 `neighbor … attribute-unchanged med`。R4 检查解析，R3 检查 import/export 转换，R5 检查下游保持；不把它误写成 best-path 验证。完整语义和证据见 `todo/04-med-feature-card.md`。Batfish 的对应最小语法 patch 位于 `bgptopofuzz/assets/batfish-frr-attribute-unchanged.patch`，它不替代 daemon/运行时语义验证。
 
-AIGP 使用独立的 `examples/aigp-overlay.json`，在两个 session 上配置 `neighbor aigp`。合并器按嵌套 detail paths 读取 `aigpMetric`，避免把 FRR 全表摘要缺字段误报为属性剥离；语义见 `todo/05-aigp-feature-card.md`。AIGP 当前只验证合法 metric 的解析与保持，不声称 best-path 或 malformed 处理。
+AIGP 使用独立的 `examples/aigp-overlay.json`，在两个 session 上配置 `neighbor aigp`。合并器按嵌套 detail paths 读取 `aigpMetric`，避免把 FRR 全表摘要缺字段误报为属性剥离；合法 metric 语义见 `todo/05-aigp-feature-card.md`，不声称 best-path。
+
+异常 UPDATE 使用 `project-malformed` 和 `run-gobgp-case`，已从 FRR 扩展到 GoBGP v4.2/v4.3/v4.7/v4.8。GoBGP 的 AS、peer、AFI/SAFI、confederation member 和基础 prefix policy 均从同一 ExperimentSpec 派生；普通 eBGP 下 policy 绑定 global RIB，并通过原生 CLI 校验定义、statement、动作、prefix-set 和方向。当前每节点每方向只支持一个 policy，不支持的组合 fail closed。RIB 在断连前采集，pcap 同时核对 OPEN、KEEPALIVE 和异常 UPDATE。五项历史错误处理缺陷的原始/修复证据、二进制哈希和复现命令见 `todo/07-malformed-attribute-findings.md`，不是新 CVE 声明。
 
 受限双候选 MED 选路使用 `examples/selection-base.json` 和 `examples/selection-overlay.json`。T1/T2 必须来自同一 neighboring AS，R6 还要求相同 LOCAL_PREF、等长非空 AS_SEQUENCE、无 AIGP 和唯一最低 MED；缺前提为 `INCOMPLETE`。T2 静态起源由真实 daemon RIB 确认，R6-export 只检查目标下游。完整规则与证据见 `todo/06-selection-feature-card.md`。
 
@@ -137,7 +139,7 @@ X 对 T 的 import 拒绝 `198.51.100.0/24`，对 N 的 export 拒绝 `192.0.2.0
 - `todo/00-development-contract.md`：任务、证据、权限和完成定义；
 - `todo/01-architecture.md`：统一数据流、ConfigurationGroup、Batfish/ProtocolFuzzer 边界；
 - `todo/02-oracle-contract.md`：逐条 Oracle 推理、observer 视图和误判反例；
-- `todo/03-backlog.md`：T00–T09 实际执行状态和验收门槛；
+- `todo/03-backlog.md`：T00–T10 实际执行状态和验收门槛；
 - `ref_from_stack_and_fuzzer/`：FRR/GoBGP 断言参考与旧 handoff，仅作历史材料。
 
 ## 核心判定原则

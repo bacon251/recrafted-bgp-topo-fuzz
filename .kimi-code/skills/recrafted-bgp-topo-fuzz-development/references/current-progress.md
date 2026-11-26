@@ -120,3 +120,17 @@
 - 旧仓库的历史实验结果不自动成为新仓库的验证结果。
 - 全量 XML 是结构目录，不是可直接发送的种子。
 - 最终 push 必须在实际验收后执行，不能把计划数量当完成数量。
+
+
+## T10 已验收（异常属性错误处理，双栈五项历史复现）
+
+- 研究链保持 `ExperimentSpec → 配置/独立读回 → ProtocolFuzzer 投影 → 实际 wire → 原生会话/RIB/Oracle → 同输入修复对照`。不把 fuzzer 返回 0、进程存活、断连后的空 RIB 或公开 issue 文本单独当作漏洞证据。
+- FRR 10.7.1 AIGP transitive flag：原始包 bgpd SHA-256=`cfa58bd259fdea204be03044097390770740801540c7d12683dc1a8ec3b5ed56`，路由被撤销；单行上游回移修复版=`74dd719c2db1481e73792153e3b632fc58f5a8a4a3f00356775424468ecc93b3`，路由保留且三阶段 `aigp=None`。原始/修复各两次全 witness 组分别为 `CONSTRAINT_VIOLATION` 和 `NO_VIOLATION`，见 `build/t10-frr-aigp-group-original-final/` 与 `build/t10-frr-aigp-group-fixed-final/`。
+- GoBGP 四个独立原始 panic：v4.3.0 NEXT_HOP 长度、v4.2.0 AS4_PATH 索引、v4.3.0 联盟空 AS_PATH、v4.3.0 Prefix-SID 嵌套长度。对应修复版本 v4.7.0/v4.7.0/v4.7.0/v4.8.0 均通过。合法 Prefix-SID length 6 对照也通过。证据统一在 `build/t10-findings/`，机器交叉验证为同目录 `verification.json`，验证命令 `python3 examples/verify_malformed_evidence.py`。
+- 五项均标为历史修复版本回归复现，不是新 CVE。GoBGP 二进制身份和源码 commit 已记录在机器清单；Go 工具链为 go1.25.0。分类为本地 config-gated network namespace，未声明 external-live。
+- ProtocolFuzzer 的 RunPoc 预连接已删除；before 仅等待管理 API，after 在断连前读取两次 RIB。GoBGP API Established=6，空 RIB `{}` 与前缀映射均可解析，通知后 Adj-In 明确为 `NOT_APPLICABLE`。
+- GoBGP 普通 eBGP 的 prefix policy 绑定 global RIB，并读回定义、statement 顺序、动作、prefix-set 和默认方向；每节点每方向限一个 policy，其他组合 fail closed。statement 名使用 policy ID 派生唯一值。
+- 原始/修复 FRR 的 bgpd、zebra、mgmtd、staticd、vtysh、`libfrr`、`libyang` 必须匹配；先前混用发行包、错误前缀和 ABI 的失败是工具问题，不是 finding。
+- 已运行 216 项 unittest、shell `bash -n`、patch reverse apply check、`git diff --check` 和 `python3 -m build --outdir build/t10-dist`。完整 FeatureCard、复现命令及边界见 `todo/07-malformed-attribute-findings.md`，backlog 为 T10。
+- `gobgp-unknown-well-known` 实际返回 `3/2` 且没有 panic，未计入五项；公开 payload 的长度描述不替代 wire 证据。
+- T10 的开发前远程基线为 `67e2c4b133d98101c0384ade049f2cb0e31b7524`；最终交付状态以 `git log` 和远程 main 的实际读取结果为准。

@@ -134,3 +134,27 @@
 - `python3 -m build` 隔离构建通过；从 sdist 运行176项测试通过，wheel 独立 CLI compile/project-fuzzer 通过。源码/复现命令无机器相关绝对路径，未提交 build/log/cache。
 - README 已列出支持边界、外部工具版本、复现命令和最终证据；双轴复核的实质问题均已修复并复验。
 - 已上传 `https://github.com/bacon251/recrafted-bgp-topo-fuzz.git` 的 main：root commit `d27e17a`，复核修复 commit `dbd341c`。远程哈希已读取核对，未强制推送。
+
+
+## T10 异常 UPDATE 属性错误处理与双栈复现 — DONE
+
+**唯一问题**：能否复用同一 ExperimentSpec、模板投影和运行时 Oracle，验证至少两个协议栈的五个独立异常属性错误处理缺陷，而不是修改文档前缀或把工具故障冒充协议漏洞。
+
+**输入和最小输出**：`examples/malformed-cases.json`、既有 FRR AIGP overlay、基础 ExperimentSpec、FRR 10.7.1 与 GoBGP v4.2/v4.3/v4.7/v4.8。每项保存独立 case、原始 wire/pcap、stack/version/binary SHA-256、daemon 日志、运行时状态和修复对照。
+
+**不做什么**：不引入反馈引导，不声称全属性或完整选路覆盖，不把公开历史缺陷冒充新 CVE，不声明 two-host external-live，不用任意 per-peer policy 的未实现语义冒充已配置约束。
+
+**保留或推翻的旧机制**：保留模板标签投影、InitGlobals、固定重放和独立 observer；删除 RunPoc 的无数据预连接。malformed 输入显式构造，不依赖不可解释的 binary mutation。GoBGP policy 使用普通 eBGP 下实际生效的 global-RIB 绑定，不使用无效的 per-peer 表。
+
+**语义约束与反例**：异常处置逐项区分 attribute-discard、treat-as-withdraw 和 NOTIFICATION；缺 wire、未 Established、查询失败和未安装 policy 为 INCOMPLETE。合法 Prefix-SID length 6 对照、AS4_PATH flags 的 treat-as-withdraw 预期、confederation member 前提、断连后 `NOT_APPLICABLE` 视图均单独覆盖。
+
+**实际修改位置**：`bgptopofuzz/malformed.py`、`fuzzer.py`、`runner.py`、`oracle.py`、`gobgp_lab.py`、`gobgp_experiment.py`、`assets/gobgp_netns.sh`、`assets/protocol-fuzzer-rootless.patch`、`assets/frr-aigp-malformed-fix.patch`、`examples/malformed-cases.json` 及对应测试。完整 FeatureCard 和 finding 为 `todo/07-malformed-attribute-findings.md`。
+
+**验收命令与结果**：
+- `python3 -m unittest discover -s tests -v`：216 项通过。
+- `python3 examples/verify_malformed_evidence.py`：五个 finding 全部通过独立 wire、二进制、daemon、policy、RIB 和修复对照检查。
+- FRR 原始/修复各两次全 witness 重放：原始均 `CONSTRAINT_VIOLATION`，修复均 `NO_VIOLATION`；证据 `build/t10-frr-aigp-group-original-final/`、`build/t10-frr-aigp-group-fixed-final/`。
+- GoBGP 四个原始 panic 与四个修复 `NO_VIOLATION`，另有合法 Prefix-SID 对照；证据 `build/t10-findings/`。
+- shell `bash -n`、patch reverse apply check、`git diff --check`、`python3 -m build --outdir build/t10-dist` 均通过。
+
+**剩余边界**：当前 GoBGP global-RIB policy 仅支持每节点每方向一个 policy；无通用属性 AST、完整 best-path、全 per-peer policy 或外部主机安全评估。公开 unknown-well-known 候选没有实际 panic，未计入五项。早期工具故障和无效配置不是 DUT finding。

@@ -14,7 +14,7 @@ from .constraints import extract_constraints
 from .errors import ExperimentError
 from .frr_observer import canonical_nodes, collect_stable
 from .frr_runtime import binary_metadata, effective_checks, run_script, sha256_file, write_plan
-from .fuzzer import file_sha256, parse_open, parse_update
+from .fuzzer import file_sha256, parse_malformed_update, parse_open, parse_update
 from .jsonutil import read_json, semantic_sha256, write_json
 from .oracle import baseline_issues, evaluate_seed
 
@@ -67,7 +67,8 @@ def run_process(command, cwd, environment, timeout=60):
 
 
 def pcap_rows(path):
-    fields = ["frame.number", "tcp.stream", "ip.src", "ip.dst", "tcp.payload"]
+    fields = ["frame.number", "tcp.stream", "ip.src", "ip.dst", "tcp.payload",
+              "bgp.notify.major_error", "bgp.notify.minor_error_update"]
     command = ["tshark", "-r", str(path), "-Y", "bgp", "-T", "fields"]
     for field in fields:
         command.extend(["-e", field])
@@ -105,7 +106,8 @@ def expected_wire_packets(expected_wire, declared_sequence_sha256):
         data = bytes.fromhex(packet["hex"])
         if hashlib.sha256(data).hexdigest() != packet["sha256"]:
             raise ExperimentError("projection wire packet hash mismatch")
-        packets.append({"data": data, "type": data[18], "sha256": packet["sha256"]})
+        packets.append({"data": data, "type": data[18], "sha256": packet["sha256"],
+                        "update": packet.get("update")})
     if [packet["type"] for packet in packets] != [1, 4, 2]:
         raise ExperimentError("projection wire sequence is not OPEN, KEEPALIVE, UPDATE")
     sequence_hash = hashlib.sha256(b"".join(packet["data"] for packet in packets)).hexdigest()
@@ -115,8 +117,10 @@ def expected_wire_packets(expected_wire, declared_sequence_sha256):
     return packets
 
 
-def validate_pcap_rows(rows, binding, seed, expected_wire, declared_sequence_sha256):
+def validate_pcap_rows(rows, binding, seed, expected_wire, declared_sequence_sha256,
+                       dut_open_as=None):
     source = binding["transport"]["source_ip"]
+    expected_dut_as = binding["dut"]["as"] if dut_open_as is None else dut_open_as
     target = binding["transport"]["target_ip"]
     try:
         expected = expected_wire_packets(expected_wire, declared_sequence_sha256)
@@ -148,18 +152,29 @@ def validate_pcap_rows(rows, binding, seed, expected_wire, declared_sequence_sha
                             and message["src"] == target and message["type"] == 1)
         speaker_open = parse_open(speaker_open_raw["data"])
         dut_open = parse_open(dut_open_raw["data"])
-        update_route = parse_update(update["data"], any(
-            capability["code"] == 65 for capability in binding["open"]["capabilities"]))
+        if "malformed" in seed:
+            update_route = parse_malformed_update(update["data"])
+            expected_route = expected[2].get("update", {})
+            semantic_checks = {
+                "speaker_malformed_attributes": update_route["attributes"] == expected_route.get("attributes"),
+                "speaker_malformed_nlri": update_route["nlri_hex"] == expected_route.get("nlri_hex"),
+            }
+        else:
+            update_route = parse_update(update["data"], any(
+                capability["code"] == 65 for capability in binding["open"]["capabilities"]))
+            semantic_checks = {
+                "speaker_as_path": update_route["as_path"] == seed["as_path"],
+                "speaker_next_hop": update_route["next_hop"] == seed["next_hop"],
+                "speaker_nlri": update_route["prefix"] == seed["prefix"],
+                "speaker_med": update_route["med"] == seed.get("med"),
+                "speaker_aigp": update_route["aigp"] == seed.get("aigp"),
+            }
         checks = {
             "speaker_sequence_bytes": sequence_satisfied,
-            "speaker_as_path": update_route["as_path"] == seed["as_path"],
-            "speaker_next_hop": update_route["next_hop"] == seed["next_hop"],
-            "speaker_nlri": update_route["prefix"] == seed["prefix"],
-            "speaker_med": update_route["med"] == seed.get("med"),
-            "speaker_aigp": update_route["aigp"] == seed.get("aigp"),
+            **semantic_checks,
             "speaker_open_as": speaker_open["my_as"] == binding["open"]["my_as"],
             "speaker_open_id": speaker_open["bgp_identifier"] == binding["open"]["bgp_identifier"],
-            "dut_open_as": dut_open["my_as"] == binding["dut"]["as"],
+            "dut_open_as": dut_open["my_as"] == expected_dut_as,
             "dut_open_id": dut_open["bgp_identifier"] == binding["dut"]["router_id"],
         }
         return {
@@ -173,14 +188,16 @@ def validate_pcap_rows(rows, binding, seed, expected_wire, declared_sequence_sha
             "expected_sequence_sha256": expected_wire["sequence_sha256"],
             "actual_packet_hashes": actual_hashes,
             "expected_packet_hashes": expected_hashes,
+            "rows": rows,
         }
     except (ExperimentError, KeyError, StopIteration, ValueError) as error:
         return {"update_confirmed": False, "error": str(error), "rows": rows}
 
 
-def validate_injection_pcap(path, binding, seed, expected_wire, declared_sequence_sha256):
+def validate_injection_pcap(path, binding, seed, expected_wire, declared_sequence_sha256,
+                            dut_open_as=None):
     result = validate_pcap_rows(pcap_rows(path), binding, seed, expected_wire,
-                                declared_sequence_sha256)
+                                declared_sequence_sha256, dut_open_as=dut_open_as)
     result["pcap_sha256"] = file_sha256(path)
     return result
 
@@ -282,6 +299,9 @@ def run_attempt(compiled, projection, constraints_path, frr_root, protofuzzer, o
         for seed_manifest in projection_manifest["ordered_seeds"]:
             probe = seed_manifest["probe"]
             seed = next(item for item in binding["seeds"] if item["id"] == probe)
+            if "malformed" in seed_manifest:
+                seed = copy.deepcopy(seed)
+                seed["malformed"] = seed_manifest["malformed"]
             seed_output = output / "seeds" / probe
             seed_output.mkdir(parents=True, exist_ok=True)
             before = collect_stable(materialized, runtime, "before", seed_output / "before", probe)
@@ -336,7 +356,8 @@ def run_attempt(compiled, projection, constraints_path, frr_root, protofuzzer, o
             after["evidence_refs"] = sorted(set(after["evidence_refs"] + [
                 str(injection_pcap), str(export_pcap)]))
             write_json(seed_output / "after" / "after.json", after)
-            oracle = evaluate_seed(before, after, constraints, materialized, probe)
+            oracle = evaluate_seed(before, after, constraints, materialized, probe,
+                                   malformed_case=seed.get("malformed"))
             oracle = enforce_seed_witnesses(oracle, declared_constraints, probe)
             write_json(seed_output / "verdict.json", oracle)
             cleaned = collect_stable(materialized, runtime, "cleaned", seed_output / "cleaned", probe)

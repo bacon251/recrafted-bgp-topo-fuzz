@@ -35,5 +35,5 @@ Adj-In/Adj-Out detail 把 `paths` 嵌在 `receivedRoutes[prefix]` 或 `advertise
 ## 边界
 
 - 当前只覆盖 FRR 10.7.1、IPv4 unicast、合法 AIGP metric。
-- 不验证 best-path、AIGP 累加规则、malformed TLV、过滤或其他栈语义。
+- 不验证 best-path、AIGP 累加规则、过滤或其他栈语义；malformed AIGP 的独立验收见 `todo/07-malformed-attribute-findings.md`。
 - 不把历史旧实现的 AIGP 误报或本次修正前的中间结果作为协议 finding。

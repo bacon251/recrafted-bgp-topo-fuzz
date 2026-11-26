@@ -1,0 +1,81 @@
+[
+  {
+    "id": "frr-aigp-flag-trans",
+    "stack": "frr",
+    "seed": "P-AIGP-ALLOW",
+    "disposition": "attribute-discard",
+    "include_base_probes": true,
+    "include_base_attributes": true,
+    "raw_attributes": [
+      {"flags": 192, "type": 26, "value": "01 00 0b 00 00 00 00 00 00 00 64"}
+    ],
+    "spec": "RFC 7311 section 3.2; FRR commit 1f731e4f993b57681f307e74d5a3aedd21bcfc8d"
+  },
+  {
+    "id": "gobgp-unknown-well-known",
+    "stack": "gobgp",
+    "disposition": "notification",
+    "notification": {"error": 3, "subcode": 3},
+    "raw_attributes": [
+      {"flags": 64, "type": 238, "value": ""}
+    ],
+    "nlri_hex": null,
+    "spec": "GoBGP issue 3350; RFC 4271 unrecognized well-known attribute"
+  },
+  {
+    "id": "gobgp-as4-path-index",
+    "stack": "gobgp",
+    "disposition": "treat-as-withdraw",
+    "raw_attributes": [
+      {"flags": 64, "type": 17, "value": "02"},
+      {"flags": 64, "type": 2, "value": "ff ff de ad"}
+    ],
+    "nlri_hex": null,
+    "spec": "GoBGP issue 3308; RFC 6793 section 6"
+  },
+  {
+    "id": "gobgp-next-hop-length",
+    "stack": "gobgp",
+    "disposition": "treat-as-withdraw",
+    "raw_attributes": [
+      {"flags": 64, "type": 1, "value": "02"},
+      {"flags": 64, "type": 2, "value": ""},
+      {"flags": 64, "type": 3, "value": "01 02"}
+    ],
+    "spec": "GoBGP issue 3305; RFC 7606 section 4; NLRI is inherited from ExperimentSpec"
+  },
+  {
+    "id": "gobgp-prefix-sid-structure-length",
+    "stack": "gobgp",
+    "disposition": "attribute-discard",
+    "include_base_attributes": true,
+    "raw_attributes": [
+      {"flags": 192, "type": 40,
+       "value": "05 00 22 00 01 00 1e 00 20 01 00 00 00 05 00 03 00 00 00 00 00 00 00 00 00 00 13 00 01 00 05 28 18 10 00 10 40"}
+    ],
+    "spec": "GoBGP GHSA-r67m-v5vv-5cqh; RFC 9252 sections 3.2.1 and 7"
+  },
+  {
+    "id": "gobgp-prefix-sid-valid-structure",
+    "stack": "gobgp",
+    "disposition": "valid",
+    "include_base_attributes": true,
+    "raw_attributes": [
+      {"flags": 192, "type": 40,
+       "value": "05 00 22 00 01 00 1e 00 20 01 00 00 00 05 00 03 00 00 00 00 00 00 00 00 00 00 13 00 01 00 06 28 18 10 00 10 40"}
+    ],
+    "spec": "Valid SRv6 SID Structure length 6 control; RFC 9252 section 3.2.1"
+  },
+  {
+    "id": "gobgp-confed-empty-aspath",
+    "stack": "gobgp",
+    "disposition": "notification",
+    "notification": {"error": 3, "subcode": 11},
+    "include_base_attributes": true,
+    "confederation": 65030,
+    "raw_attributes": [
+      {"flags": 64, "type": 2, "value": ""}
+    ],
+    "spec": "GoBGP GHSA-frrj-87jh-2772; malformed empty AS_PATH for confederation eBGP"
+  }
+]

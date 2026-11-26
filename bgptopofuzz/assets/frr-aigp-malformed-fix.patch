@@ -1,0 +1,12 @@
+diff --git a/bgpd/bgp_attr.c b/bgpd/bgp_attr.c
+index ddaf7fc..ecb99e8 100644
+--- a/bgpd/bgp_attr.c
++++ b/bgpd/bgp_attr.c
+@@ -1917,6 +1917,7 @@ bgp_attr_malformed(struct bgp_attr_parser_args *args, uint8_t subcode,
+ 	case BGP_ATTR_PREFIX_SID:
+ 	case BGP_ATTR_NHC:
+ 	case BGP_ATTR_LINK_STATE:
++	case BGP_ATTR_AIGP:
+ 		return BGP_ATTR_PARSE_PROCEED;
+ 
+ 	/* Core attributes, particularly ones which may influence route

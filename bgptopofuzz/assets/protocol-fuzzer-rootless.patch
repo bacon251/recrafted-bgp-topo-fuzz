@@ -1,7 +1,7 @@
 ---
- src/fuzzer/fuzzer.cc | 10 ++++++++++
+ src/fuzzer/fuzzer.cc | 15 ++++++++++-----
  src/tools/utils.cc   |  9 +++++++++
- 2 files changed, 19 insertions(+)
+ 2 files changed, 24 insertions(+), 5 deletions(-)
 
 diff --git a/src/fuzzer/fuzzer.cc b/src/fuzzer/fuzzer.cc
 --- a/src/fuzzer/fuzzer.cc
@@ -30,6 +30,18 @@ diff --git a/src/fuzzer/fuzzer.cc b/src/fuzzer/fuzzer.cc
    for (const auto& device : devices) {
      const std::string pkg_file_name = global::GetLogDir() + CURRENT_LOG_DIR +
                                        "/" + device.device_name + "/" +
+@@ -1714,11 +1720,6 @@ int Fuzzer::RunPoc(std::string dirname_) {
+         "sudo iptables -w 10 -I OUTPUT -p tcp --tcp-flags RST RST -s " +
+         device.config.src_ip + " -d " + device.config.dest_ip + " --dport " +
+         std::to_string(device.config.dest_port) + " -j DROP");
+-    if (!device.communicator.ConnectToServer()) {
+-      LOG_ERROR("Connect error\n");
+-      return -1;
+-    }
+-    device.communicator.CloseConnection();
+   }
+   //NOTE : Set dir
+   for (auto& device : devices) {
 diff --git a/src/tools/utils.cc b/src/tools/utils.cc
 --- a/src/tools/utils.cc
 +++ b/src/tools/utils.cc
