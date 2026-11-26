@@ -1,0 +1,11 @@
+{
+  "schema_version": "bgptopofuzz.vendored-protocol-source/v1",
+  "repository": "https://github.com/BASS-ProtoHunter/ProtocolFuzzer.git",
+  "branch": "BGP_Fuzzer_debug",
+  "commit": "9d20f6d27287277434dfc0f8314f777cfe85bb91",
+  "template_path": "test_assets/protocol_descriptions/BGP/template/bgp_full_template.xml",
+  "template_sha256": "99b1d2401573c2e4c3c63581a2e4549faa754d6f9e4be252195ac917a1b11ab3",
+  "response_path": "test_assets/protocol_descriptions/BGP/response/bgp_response.xml",
+  "response_sha256": "1963661060ffc46913be6d9cf94c1c559a28b2f84e0f90c746896cc8447d76d9",
+  "note": "The full template is a structural catalog, not a directly sendable seed. The response parser is retained for session handling, not feedback-guided fuzzing."
+}

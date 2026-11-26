@@ -1,0 +1,94 @@
+diff --git a/projects/batfish/src/main/antlr4/org/batfish/grammar/frr/FrrLexer.g4 b/projects/batfish/src/main/antlr4/org/batfish/grammar/frr/FrrLexer.g4
+index 4dfa461016..6667f687bb 100644
+--- a/projects/batfish/src/main/antlr4/org/batfish/grammar/frr/FrrLexer.g4
++++ b/projects/batfish/src/main/antlr4/org/batfish/grammar/frr/FrrLexer.g4
+@@ -36,6 +36,8 @@ ADVERTISEMENT_INTERVAL: 'advertisement-interval';
+ 
+ AGENTX: 'agentx';
+ 
++AIGP: 'aigp';
++
+ AGGREGATE_ADDRESS: 'aggregate-address';
+ 
+ ALERTS: 'alerts';
+@@ -62,6 +64,8 @@ AS_PATH
+ 
+ AS_SET: 'as-set';
+ 
++ATTRIBUTE_UNCHANGED: 'attribute-unchanged';
++
+ AUTHENTICATION: 'authentication';
+ 
+ 
+@@ -481,6 +485,8 @@ MATCH: 'match';
+ 
+ MATCHING_MED_ONLY: 'matching-' [Mm][Ee][Dd] '-only';
+ 
++MED: 'med';
++
+ METRIC: 'metric';
+ 
+ METRIC_TYPE: 'metric-type';
+diff --git a/projects/batfish/src/main/antlr4/org/batfish/grammar/frr/Frr_bgp.g4 b/projects/batfish/src/main/antlr4/org/batfish/grammar/frr/Frr_bgp.g4
+index 5c05ec4464..cf46a31b72 100644
+--- a/projects/batfish/src/main/antlr4/org/batfish/grammar/frr/Frr_bgp.g4
++++ b/projects/batfish/src/main/antlr4/org/batfish/grammar/frr/Frr_bgp.g4
+@@ -452,6 +452,8 @@ rbafi_neighbor
+   NEIGHBOR (ip = IP_ADDRESS | ip6=IPV6_ADDRESS | name = word)
+   (
+     rbafin_activate
++  | rbafin_aigp
++  | rbafin_attribute_unchanged
+   | rbafin_allowas_in
+   | rbafin_default_originate
+   | rbafin_next_hop_self
+@@ -486,6 +488,16 @@ rbafin_activate
+   ACTIVATE NEWLINE
+ ;
+ 
++rbafin_aigp
++:
++  AIGP NEWLINE
++;
++
++rbafin_attribute_unchanged
++:
++  ATTRIBUTE_UNCHANGED (AS_PATH | NEXT_HOP | MED) NEWLINE
++;
++
+ rbafin_allowas_in
+ :
+   ALLOWAS_IN (count = UINT8)? NEWLINE
+diff --git a/projects/batfish/src/test/java/org/batfish/grammar/frr/FrrGrammarTest.java b/projects/batfish/src/test/java/org/batfish/grammar/frr/FrrGrammarTest.java
+index 1cf180c48c..049f648a03 100644
+--- a/projects/batfish/src/test/java/org/batfish/grammar/frr/FrrGrammarTest.java
++++ b/projects/batfish/src/test/java/org/batfish/grammar/frr/FrrGrammarTest.java
+@@ -948,6 +948,28 @@ public class FrrGrammarTest {
+         "exit-address-family");
+   }
+ 
++  @Test
++  public void testBgpAddressFamilyNeighborAigp() {
++    // Parsing only: AIGP semantics are validated by live daemon and per-prefix observations.
++    parseLines(
++        "router bgp 1",
++        "address-family ipv4 unicast",
++        "neighbor 10.0.0.1 aigp",
++        "exit-address-family");
++    assertThat(_warnings.getParseWarnings(), empty());
++  }
++
++  @Test
++  public void testBgpAddressFamilyNeighborAttributeUnchangedMed() {
++    // Parsing only: MED propagation semantics are validated by live daemon evidence.
++    parseLines(
++        "router bgp 1",
++        "address-family ipv4 unicast",
++        "neighbor 10.0.0.1 attribute-unchanged med",
++        "exit-address-family");
++    assertThat(_warnings.getParseWarnings(), empty());
++  }
++
+   @Test
+   public void testBgpAddressFamilyNoExit() {
+     parseLines(

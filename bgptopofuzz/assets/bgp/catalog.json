@@ -1,0 +1,39 @@
+{
+  "schema_version": "bgptopofuzz.protocol-catalog/v1",
+  "template": "full-template.xml",
+  "response": "response.xml",
+  "packets": {
+    "open": "BGP_OPEN_Classic_Catalog",
+    "keepalive": "BGP_KEEPALIVE",
+    "update": "BGP_UPDATE_Full_Catalog"
+  },
+  "labels": {
+    "base.ipv4_unicast": {
+      "path_attributes": [
+        "UPDATE_PathAttribute_001_ORIGIN",
+        "UPDATE_PathAttribute_002_AS_PATH_ShortLength",
+        "UPDATE_PathAttribute_003_NEXT_HOP"
+      ],
+      "nlri": "UPDATE_Announced_IPv4"
+    },
+    "capability.four_octet_as": {
+      "code": 65,
+      "block": "OPEN_Capability_065_Support_for_4_octet_AS_number_capability"
+    },
+    "attribute.med": {
+      "block": "UPDATE_PathAttribute_004_MULTI_EXIT_DISC"
+    },
+    "attribute.aigp": {
+      "block": "UPDATE_PathAttribute_026_AIGP",
+      "metric_tlv": "UPDATE_PathAttribute_026_AIGP_AIGP_TLV_1"
+    }
+  },
+  "as_path": {
+    "sequence_block": "UPDATE_PathAttribute_002_AS_PATH_ShortLength_AS_SEQUENCE_AS2",
+    "attribute_block": "UPDATE_PathAttribute_002_AS_PATH_ShortLength"
+  },
+  "open": {
+    "optional_parameter": "OPEN_Classic_CapabilityParameter",
+    "capability_catalog_type": "CapabilityCatalog"
+  }
+}

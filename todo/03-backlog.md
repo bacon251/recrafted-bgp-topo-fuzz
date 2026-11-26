@@ -1,0 +1,136 @@
+# 执行 Backlog
+
+状态只依据实际代码和证据更新。完成定义遵循 `00-development-contract.md`。
+
+## T00 旧实现与工具盘点 — DONE
+
+- 确认三个旧实现的职责分裂与可迁移机制。
+- 确认旧 `topo` 参考实现当时 50 个 unittest 通过；该历史结果不替代本仓库验证。
+- 确认 ProtocolFuzzer `BGP_Fuzzer_debug` 基线为 `9d20f6d`，全量 XML 是需裁剪的目录。
+- 确认现有 Batfish 修改只增加 FRR MED match 等能力，不等于通用约束提取器。
+- 证据：本轮只读审查与测试输出；未启动或停止真实拓扑。
+
+## T01 统一契约与确定性物化 — DONE
+
+**唯一问题**：能否用一份严格、厂商无关 JSON 同时派生拓扑、三种子约束引用和 Fuzzer 身份，而没有第二份 AS/IP/prefix 真值。
+
+**最小输出**：严格 schema 校验、确定性物化、`constraints.json`、`fuzzer-binding.json`、三节点示例和正反 unit tests。
+
+**不做**：daemon renderer、在线发包、Batfish 提取、通用属性语义。
+
+**完成门槛**：重复生成哈希一致；非语义数组/对象键顺序不影响哈希；statement/probe 顺序影响语义；无效引用、地址冲突、方向错误和未知字段被拒绝；三探针真值表为 accept/reject/accept 与 accept/N-A/reject。
+
+**实际验收（2026-11-26）**：`python3 -m unittest discover -s tests -v` 19 项通过；`validate` 和 `compile` 实际执行成功，独立临时目录重复编译的三份文件逐字节一致，`git diff --check` 通过。证据为 `build/import-export-base/`；experiment SHA-256=`0b86dfa15b2f8d7a2d1dcbd9e477c46460a4704382be2564f76e8fdbc3eaeb26`，binding SHA-256=`10dbbe117552bb632f2af99231cb802422783e05c768902e03449305fcfb6fe2`。测试还修复了合法两字节 AS 被错误写成 AS_TRANS 的编码问题。未进行 daemon、Batfish 或在线验证。
+
+## T02 最小配置编译与独立 Batfish 提取 — DONE
+
+**输入**：T01 物化结果，一个选定的 FRR 或 GoBGP 版本。
+
+**输出**：实际 daemon 配置、daemon 生效回读、Batfish policy/session AST、JSON↔配置差异报告。
+
+**门槛**：AS、地址、policy 方向、statement/default 独立一致；修改 peer AS、statement 顺序/default 可检出；不支持字段 fail closed。只能声称实际做到的静态或运行时验证层级。
+
+### T02a FRR 配置与 Batfish 静态证据 — DONE
+
+- `compile --frr --batfish` 已生成 X/N 的真实 FRR 配置和 Batfish snapshot，不给 external speaker 伪造 daemon 配置。
+- 实际 Batfish 0.36.0 / pybatfish 2026.09.17.3748 分析为 `SATISFIED`：12 项检查覆盖解析、链路、3 个 peer 绑定、2 个 router-router session 和 5 个适用 policy decision；raw Input_Route/Action/Output_Route/Trace 已保存。
+- 两个实检负例均为 `CONFIG_MISMATCH`：peer AS 65010→65011 被定位；默认 accept→deny 恰好使两个 import permit probe 失败。
+- 证据：`build/t02-analysis-final/`、`build/t02-bad-peer-analysis-final/`、`build/t02-bad-policy-analysis-final/`。
+- 边界：export 的 Batfish 内部 NextHopDiscard 未作为 wire 属性预期；当前是静态配置验证，不是 daemon 生效或真实 RIB 证据。
+
+### T02b Daemon 生效回读与当前 prefix-policy AST — DONE
+
+- 隔离 rootless T/X/N namespace 中实际启动 zebra+bgpd，只为 router 生成/加载 daemon 配置；直接 VTY socket 先 `enable`，不绕过 PAM。
+- FRR 10.7.1 正向 `build/t02-daemon-v3/` 为 `SATISFIED`：11 项检查覆盖 X↔N Established、T→X 连通、running-config 指令、3 个 peer 绑定、2 个 route-map AST 和清理。
+- `show route-map NAME json` 保存并核对 `sequenceNumber/type/matchClauses/setClauses`，覆盖当前 prefix-policy 的条件、动作、顺序和 default。
+- 错误默认动作和错误 peer AS 的真实 daemon 实例分别为 `CONFIG_MISMATCH`，证据在 `build/t02-daemon-bad-policy/`、`build/t02-daemon-bad-peer/`；三轮均确认无残留 PID。
+- 边界：尚未发送 UPDATE，也未判定 RIB/Adj 或属性绕过；通用属性 AST 和 FeatureCard 语义由 T06 以后逐项实现，当前完成仅限已支持的 prefix-policy 子集。
+
+## T03 Route-set observer 与 Oracle — IN_PROGRESS
+
+**输入**：T02 独立约束和规范化三表快照。
+
+**输出**：R0/R1/R2 checker、原始+核心快照、正反 fixtures 和覆盖报告。
+
+**门槛**：`02-oracle-contract.md` 的 12 个反例全部有测试；permit/deny 双侧可判；缺证据不形成 finding；真实三探针闭环后才称单栈 route-set 完成。
+
+### T03a 独立约束与离线 Route-set Oracle — DONE
+
+- `extract-constraints` 从 daemon 实际 route-map/prefix-list AST 生成约束，包含自动生成但已实际观测的 `ACCEPT_ALL`，不从声明 JSON 重建 expected。
+- `evaluate-observation` 实现 import/export permit/deny 双侧判定、逐规则证据、单 finding 去重、witness 和前置证据门槛。
+- 49 项 unittest 通过，覆盖 denied、permit missing、post-policy 误用、查询失败/空表、路径歧义、断连、脏基线和下游证据边界；测试不依赖 build 目录。
+- 更新后的真实 daemon `build/t03-daemon/` 为 13 项 SATISFIED；实际导出约束 `build/t03-extracted-constraints.json`。
+- 用该约束进行 CLI 合成重放：三个正常 probe 均 NO_VIOLATION，两条 denied fixture 均 CONSTRAINT_VIOLATION，证据在 `build/t03-fixtures/`。
+- 边界：当前 finding 来自合成 Observation fixture，不是在线协议漏洞；真实 UPDATE 后的 observer/三探针验收尚未执行。
+
+### T03b 在线 Observation 与真实三探针 — DONE
+
+- FRR Observation 已覆盖 RIB、pre-policy Adj-In、post-policy Adj-Out、filtered 和邻居状态，查询失败不转换为空表；支持 FRR `filteredRoutes`/`receivedRoutes` 输出差异。
+- 真实三探针在断连前连续 after、断连后 cleaned，pcap 在首个 SYN 前 ready；before 不完整或含 probe 残留会禁止发包。
+- 两次独立重放均为 `NO_VIOLATION`，permit/deny witness 全覆盖，规范化语义哈希一致；6 个 RunRecord 均通过交叉检查，证据为 `build/t05-group-v5/` 和 `build/t05-group-v5/delivery-verification.json`。
+
+## T04 ProtocolFuzzer 标签投影与身份绑定 — DONE
+
+**输入**：MaterializedExperiment、FuzzerBinding、固定版本全量 XML/catalog。
+
+**输出**：OPEN/KEEPALIVE/UPDATE Sequence、reference、resource/InitGlobals、resolved wire 摘要。
+
+**门槛**：OPEN MyAS/BGPIdentifier、socket、DUT neighbor 和 pcap 一致；NEXT_HOP/AS_PATH/NLRI 由拓扑派生；每个 Global 有消费证据；缺 depend、错 AS、错顺序可检出；全量目录不能直接发送。
+
+**实际验收**：56 项 unittest 通过，覆盖两/四字节 AS、Global 消费闭包、OPEN/UPDATE wire、错误身份/NLRI/顺序。`build/t04-fuzzer/` 为三 probe 共享 resource/reference/response 的确定性投影。当前源码在新目录构建的 ProtocolFuzzer 通过 `-l` RunPoc 真实发送三种 Sequence，返回码均 0；pcap 核对双方 OPEN 和 speaker UPDATE，after 表符合 allow/import deny/export deny。证据为 `build/t04-live/live-summary.json` 与 `t04.pcap`，pcap SHA-256=`02d1d6d3d26e94da1efd60a9233ab64691d40712b1c010afa1dfb5333129d068`。`-r` 在当前源码只解析而未用于停止，故有限执行使用 `-l`。内建 sudo/tcpdump 有 rootless 报错，实际证据由独立 AF_PACKET 抓取；T05 必须显式管理这些副作用，不能隐瞒。
+
+## T05 单栈真实 ConfigurationGroup 闭环 — DONE
+
+**输入**：T02–T04，三探针共享一套配置。
+
+**输出**：组级 preflight、逐种子 before/after/cleaned、pcap、RunRecord、恢复记录和组级 witness。
+
+**门槛**：真实三探针独立重放两次语义一致；缺 after、断连、pcap 缺输入均为 INCOMPLETE；finding 不被其他不完整检查掩盖；清理失败阻止后续种子。
+
+**实际验收**：`run-group --replays 2` 返回 `NO_VIOLATION`，两次语义 SHA-256 均为 `03e65b0223b2eddd6dc0fbf3418ca09abdd0a9dfb9aa01532be97389f188bbc5`。62 项 unittest、ProtocolFuzzer 补丁版构建、三阶段快照、pcap、Oracle、cleanup 和 export 抓包交叉检查均通过；无 sudo/内建抓包错误，无残留 runtime PID。最终证据为 `build/t05-group-v5/group-result.json` 和 `delivery-verification.json`。
+
+## T06 首个属性 FeatureOverlay 与属性 Oracle — DONE
+
+**候选**：MED 过滤或已有证据最充分的 AIGP，选择取决于 T02 的独立提取能力，不预设属性数量。
+
+**输出**：FeatureCard、feature 配置变体、对应 XML 标签、R3/R4 规则、合法和异常输入对照。
+
+**门槛**：配置确实支持并生效；expected 来自独立 policy/feature 语义；observer 缺字段不误报；合法 baseline、拒绝对照和 INCOMPLETE 对照通过。
+
+**实际验收**：MED overlay 增加 `match metric`、`set metric`、`attribute-unchanged med` 与两个 /25 探针，基础三探针不变。94 项 unittest、Batfish FRR 测试/allinone 构建、15 项静态检查、13 项 daemon 检查均通过。两次真实组重放均 NO_VIOLATION，语义 SHA-256=`22312287df5ede2bf332da7458a836b1c8b76c0a313e80bf76a712636791b565`；10 个 RunRecord 证明 MED100→200、MED101 拒绝、R3/R4/R5、双向 pcap 与恢复。FeatureCard 见 `todo/04-med-feature-card.md`。未配置 attribute-unchanged 时 FRR 默认清除 MED 不是漏洞，旧的错误保持预期已明确排除。
+
+## T07 属性目录扩展与传播/选路规则 — DONE
+
+- 每属性独立 FeatureCard 和验收，不按全量 XML 数量记完成。
+- 逐阶段检查解析、过滤、保持、转换、传播；R5 与上游事件合并为一个 finding。
+- R6 仅在双路径和完整选路前提下启用；不能用单路径声称 best-path 影响。
+
+### T07a AIGP 合法 metric 解析与保持 — DONE
+
+- AIGP overlay 在两个 session 显式启用 `neighbor aigp`，新增合法 metric100 /25 探针；XML TLV type=1、length=11、8 字节 metric。
+- 119 项 unittest、Batfish FRR 测试/allinone 构建、14 项静态检查、13 项 daemon 检查通过。
+- 两次真实组重放均 NO_VIOLATION，语义 SHA-256=`82eec2eafe6967b3cf0bc643aebd4aa297468db086804ce7446c8f809a847fbf`；8 个 RunRecord 的 RIB/Adj-In/Adj-Out/下游 detail 均为100。
+- 修正了嵌套 detail paths 绑定，避免把摘要缺字段误报为属性剥离。FeatureCard 见 `todo/05-aigp-feature-card.md`；当前不覆盖 best-path 或 malformed AIGP。
+
+### T07b 独立双路径选路规则 — DONE
+
+- 两个候选来自同 neighboring AS；R6 要求相同 LOCAL_PREF、等长非空 AS_SEQUENCE、无 AIGP 和唯一最低 MED，缺前提均为 INCOMPLETE，不冒充完整 BGP 选路器。
+- T2 静态起源经 vtysh→mgmtd→staticd 生效，daemon 在 DUT 实际 RIB 核对两个候选；staticd 传统 running-config 不作为配置证据。socket 使用相对路径，避免 AF_UNIX 108 字节截断。
+- 146项 unittest、17项 Batfish 静态检查和22项 daemon 检查通过。`build/t07-selection-group-v6/` 两次真实重放均 NO_VIOLATION，语义 SHA-256=`807a26db4b0ebdc8d5e3a3c944228c103b6d23079366ee6deb3487bc74d5fe74`。
+- `delivery-verification.json` 交叉检查6个 RunRecord：两种 best、export MED、三阶段稳定、注入/export pcap、cleanup 和无残留 PID 均通过。T2 未改选时无新 export UPDATE 属预期；cleanup 报文与 after 分阶段核对。
+- FeatureCard 见 `todo/06-selection-feature-card.md`；当前不覆盖不同 AS MED、完整 tie-break、AIGP best-path 或 malformed。
+
+## T08 批量实验与运行管理 — DONE
+
+- `run-campaign` 在启动前核对 materialized/binding/projection/constraints、实际配置文件哈希和 FRR 目标版本；重复语义组、错误引用和篡改配置均拒绝执行。
+- 每组包含多个有序 Sequence，组间顺序执行并使用独立 runtime；每组完成保存进度，不启用反馈。任一 CONSTRAINT_VIOLATION 优先于其他组 INCOMPLETE。
+- 153项 unittest 通过，覆盖组去重、哈希/版本 preflight、独立输出和 finding 优先级。
+- 最终增强版 `build/t08-two-group-campaign-v2/` 真实执行基础与选路两组，每组两次重放，campaign 为 NO_VIOLATION，SHA-256=`5b194820b469d8bbed3ccbc2b3b6a2cd2f5ac9b4eeae847db30448162dcb4891`。
+- `delivery-verification.json` 核对12个 RunRecord、三阶段稳定、wire、cleanup、组内 witness 和无残留 PID；基础语义 SHA-256=`bee09547e2669b534ddbedaa200befe3f6c9d29a9c56aa13388238eb3b92707e`，选路语义 SHA-256=`807a26db4b0ebdc8d5e3a3c944228c103b6d23079366ee6deb3487bc74d5fe74`。历史结果没有拼接冒充本次执行。
+
+## T09 最终验收与上传 — IN_PROGRESS
+
+- 标准 unit/build/template 检查全通过；真实最小闭环和正/负/INCOMPLETE 对照通过。
+- 新仓库不包含机器相关绝对路径、旧 build/log/cache 或无关 artifacts。
+- README 准确列出支持边界、外部工具版本和复现命令。
+- 在用户指定的 `https://github.com/bacon251/recrafted-bgp-topo-fuzz.git` 提交流程中上传；未验收前不以部分代码冒充最终完成。

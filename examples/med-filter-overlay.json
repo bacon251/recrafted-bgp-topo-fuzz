@@ -1,0 +1,24 @@
+{
+  "id": "med-filter-v1",
+  "type": "med_filter",
+  "policy": "X-import-T",
+  "statements": [
+    {
+      "id": "accept-MED-100-set-200",
+      "match": {"med": 100},
+      "action": "accept",
+      "set": {"med": 200}
+    },
+    {
+      "id": "deny-MED-101",
+      "match": {"med": 101},
+      "action": "reject"
+    }
+  ],
+  "probes": [
+    {"id": "P-MED-ALLOW", "prefix": "203.0.113.0/25", "med": 100},
+    {"id": "P-MED-DENY", "prefix": "198.51.100.0/25", "med": 101}
+  ],
+  "template_labels": ["attribute.med"],
+  "med_unchanged_session": "X-N-v4"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "aigp-v1",
+  "type": "aigp",
+  "statements": [],
+  "probes": [
+    {"id": "P-AIGP-ALLOW", "prefix": "192.0.2.0/25", "aigp": 100}
+  ],
+  "template_labels": ["attribute.aigp"],
+  "aigp_sessions": ["T-X-v4", "X-N-v4"]
+}

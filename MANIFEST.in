@@ -1,0 +1,10 @@
+include .gitignore
+include AGENTS.md
+include README.md
+include pyproject.toml
+recursive-include .kimi-code/skills *.md
+recursive-include examples *.json
+recursive-include ref_from_stack_and_fuzzer *.md
+recursive-include tests *.py
+recursive-include todo *.md
+global-exclude *.py[cod]

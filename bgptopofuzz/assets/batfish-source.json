@@ -1,0 +1,11 @@
+{
+  "schema_version": "bgptopofuzz.batfish-source/v1",
+  "base_repository": "https://github.com/batfish/batfish.git",
+  "base_commit": "d9ca7b2494d42a557d53a47b371115ea8b693d53",
+  "patch": "batfish-frr-attribute-unchanged.patch",
+  "scope": "Accept FRR neighbor aigp and attribute-unchanged med syntax without claiming full attribute propagation semantics. Live daemon and per-prefix observations remain mandatory.",
+  "validation": [
+    "bazel test //projects/batfish/src/test/java/org/batfish/grammar/frr:tests --test_output=errors",
+    "bazel build //projects/allinone:allinone_main"
+  ]
+}

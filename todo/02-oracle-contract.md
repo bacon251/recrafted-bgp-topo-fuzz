@@ -1,0 +1,172 @@
+# Oracle 规则契约
+
+## 1. 判定总门槛
+
+任何 finding 必须同时满足：
+
+```text
+配置与声明意图已独立核对
+∧ 实际 wire 输入与 attempt/seed 哈希匹配
+∧ 规则适用于当前 session、方向、AFI/SAFI 和输入
+∧ 所需 observer 视图明确、查询成功且处于稳定阶段
+∧ 路径来源可唯一关联
+∧ expected 与 actual 不同
+```
+
+每条结果必须能展示：
+
+```text
+rule source → applicability → wire input → expected → actual → raw evidence
+```
+
+采集失败、session down、缺 peer、缺少 pre-policy 视图、路径竞争无法关联、未知属性和不支持 policy 语义均为 `INCOMPLETE`，不是空表，也不是通过。
+
+## 2. 统一路径与观测模型
+
+逻辑路径键至少包含 `(AFI, SAFI, prefix, source peer, path ID if present)`。仅 `(prefix)` 只在单来源、无 Add-Path、无竞争的实验域内足够。原始完整属性始终保留。
+
+规范化视图必须区分：
+
+- `pre-policy Adj-In`：收到的候选路径，不能拿 post-policy Adj-In 替代；
+- `accepted/Loc-RIB`：能按 source peer/path ID 归因的路径；
+- `pre-export source`：用于 export policy 的来源路径，不能误用已经 export 改写的属性；
+- `post-policy Adj-Out`：DUT 实际向指定 peer 宣告的路径；
+- 下游 pre-policy Adj-In/RIB：传播佐证，不能独立替代上游 Adj-Out；
+- pcap：实际 OPEN/UPDATE/WITHDRAW 与 TCP 身份；
+- daemon/session 健康：证据有效前提和辅助结果，不直接代表路由约束。
+
+字段值使用三态：`present(value)`、`absent`、`unobserved(reason)`。`null` 不得同时表示属性缺失和未采集。
+
+## 3. R0：输入与配置前提
+
+**思路**：先证明测的是预期实验，再讨论协议行为。
+
+- R0.1 实际 daemon 配置哈希、stack/version 与 ConfigurationGroup 匹配。
+- R0.2 Batfish 提取的 AS、地址、session、policy 绑定、statement/default 与 MaterializedExperiment 一致。
+- R0.3 pcap 中 socket 源/目的、双方 OPEN 的 AS/Router ID/capabilities 与 FuzzerBinding 一致。
+- R0.4 pcap 中 UPDATE 的顺序、prefix、属性和有效输入哈希属于当前 attempt。
+- R0.5 after 阶段所需 session 和 observer 完整；before 不含本轮将判为绕过的既有路径。
+
+任一必要项失败，本轮相关规则 `INCOMPLETE`。配置/模型不一致属于实验工具问题，不是 DUT bug。
+
+## 4. R1：Import route-set
+
+**思路**：对 wire 对应的 pre-policy 路径独立执行 import policy；拒绝却进入 accepted/Loc-RIB，或许可却无故缺失，都是约束差异。
+
+```text
+WireReceived       = 当前 session 上已确认的候选路径
+Received           = 与 wire 唯一对应的 pre-policy Adj-In 路径
+ExpectedDecision   = IndependentPolicy(import, Received)
+ExpectedAccepted   = ExpectedDecision=PERMIT 且满足已声明候选前提
+ActualAccepted     = 可唯一归因于 Received 的 accepted/Loc-RIB 路径
+```
+
+- denied + present：`IMPORT_ROUTE_DENIED_PRESENT`。
+- permitted + absent：只有输入仍有效、无 replace/withdraw、无已声明竞争/下一跳抑制时，才是 `IMPORT_ROUTE_PERMIT_MISSING`；否则 `INCOMPLETE`。
+- import policy 必须作用于收到时属性，不能用 Loc-RIB 中已转换属性反向求值。
+- 单来源首例可用受限 Loc-RIB 视图；多来源、post-policy Adj-In、聚合或无法归因时停止该规则。
+
+## 5. R2：Export route-set
+
+**思路**：从 DUT 本机 pre-export source 独立执行目标 peer 的 export policy，再与实际 post-policy Adj-Out 比较。
+
+```text
+Candidates        = 满足来源、best/path-id、下一跳和竞争前提的本机路径
+ExpectedDecision  = IndependentPolicy(export, source path, target peer)
+ActualOut         = DUT→target peer 的 post-policy Adj-Out
+```
+
+- denied + present：`EXPORT_ROUTE_DENIED_PRESENT`。
+- permitted + absent：只有候选资格与无后续抑制均可证明时，才是 `EXPORT_ROUTE_PERMIT_MISSING`。
+- 下游 RIB/Adj-In 可加强传播证据，但不能独立证明上游 export 绕过。
+- 无候选是 `NOT_APPLICABLE`，不是 export permit/deny witness；缺 Adj-Out 是 `INCOMPLETE`。
+
+## 6. R3：Policy 属性转换
+
+**思路**：policy 不只决定 accept/reject，还可能 set/delete/替换属性。应对独立求值器给出的输出路径与 DUT 实际后policy路径逐属性比较，而不是默认所有属性保持。
+
+Import：
+
+```text
+ExpectedPath = IndependentPolicyOutput(import, Received)
+ActualPath   = 与 Received 唯一对应的 accepted path
+```
+
+Export：
+
+```text
+ExpectedPath = IndependentPolicyOutput(export, PreExportSource, peer)
+               + 已声明的协议出口转换
+ActualPath   = 对应的 post-policy Adj-Out path
+```
+
+对 FeatureCard 声明的每个属性分别检查 presence、规范值和必要的 flags/结构：
+
+- `ATTRIBUTE_UNEXPECTED_ABSENT`；
+- `ATTRIBUTE_UNEXPECTED_PRESENT`；
+- `ATTRIBUTE_VALUE_MISMATCH`；
+- `ATTRIBUTE_STRUCTURE_MISMATCH`。
+
+无法唯一对应输入/输出路径、observer 不暴露属性或 policy 含未支持动作时为 `INCOMPLETE`。属性默认值、可忽略顺序、集合规范化和 eBGP/iBGP 改写必须在规则卡中明确，不能临时放宽到“看起来一致”。
+
+## 7. R4：解析与属性保持
+
+**思路**：只对具有明确语义依据的 feature 检查解析后属性是否按预期进入 pre-policy/accepted 视图。它补充 R3，不与 R3 重复计数。
+
+FeatureCard 必须给出：`input validity → expected parse disposition → expected attribute view`。例如合法且已协商/启用的属性被要求保留时，实际缺失才可形成 `PARSE_ATTRIBUTE_DROPPED`；malformed 属性按 treat-as-withdraw、attribute discard 或 session reset 处理时，应判其对应的已声明处理规则，而不是一律称篡改。
+
+如果只有全表摘要而该栈已知省略字段，必须查询逐前缀详情或标 `INCOMPLETE`。旧实现把 FRR 全表 `null` 当 AIGP 被剥离的误报不得重现。
+
+## 8. R5：传播与下游接收
+
+**思路**：分别证明 DUT 发出了什么、wire 上是什么、下游收到什么，避免用最终 RIB 跳过中间阶段。
+
+- DUT Adj-Out 与独立 pcap UPDATE 不一致：先检查 observer/采集归因，形成工具或协议调查线索；没有精确映射规则时不直接报 DUT 绕过。
+- 下游 pre-policy Adj-In 与 wire 输入按 FeatureCard 比较，可发现接收解析阶段的属性丢失/改写。
+- 下游 Loc-RIB 再由下游自己的 R1 规则判断。
+- 同一 Sequence 的 import→export→downstream 绕过链只形成一个 finding，保留全部阶段事件，不按节点数重复计数。
+
+## 9. R6：选路约束（按需启用）
+
+**思路**：属性异常只有实际改变已声明的 best-path 约束时，才声称影响选路。至少需要两条可比较候选路径、完整优先级前提和明确 tie-break 模型。
+
+- `ExpectedBest` 来自独立、受限的选路规则卡；`ActualBest` 来自 RIB best 标志和完整候选。
+- 平手、缺少候选、仅单路径、未建模的 router-id/IGP 成本或 Add-Path 均为 `INCOMPLETE`。
+- MED/LOCAL_PREF/AIGP 单属性检查不能自动声称完整 best-path 验证。
+
+## 10. R7：撤销与恢复
+
+**思路**：恢复失败会污染下一粒种子，但不能删除已经成立的 after finding。
+
+- after 完成后按实验定义 withdraw 或断连；cleaned 与本 attempt before 做语义比较。
+- 非预期残留记录 `CLEANUP_RESIDUAL` 并停止组内后续种子。
+- cleaned 失败不抹掉 after verdict，也不把历史 before 当作下一轮基线。
+
+## 11. 组级结论与 witness
+
+基础三探针：
+
+| Probe | import witness | export witness |
+|---|---|---|
+| `P-ALLOW` | permit | permit |
+| `P-IMPORT` | deny | 无候选，不支持 export 通过结论 |
+| `P-EXPORT` | permit | deny |
+
+组级 `NO_VIOLATION` 必须覆盖声明的 permit/deny witness，且所有必需规则完整。一个 seed 的 `NO_CHANGE`、两组空集合相等或跨栈结果相同均不足以推出通过。
+
+## 12. 最少误判反例
+
+每个 checker 版本至少覆盖：
+
+1. denied import 出现在 Loc-RIB，应违反；
+2. denied export 出现在 Adj-Out，应违反；
+3. 合法 permit 路由传播，不得误报；
+4. 只有下游 RIB、缺上游 Adj-Out，不得独立判 export；
+5. post-policy Adj-In 被当 pre-policy，必须拒绝判定；
+6. 查询失败/缺 peer/空表三者不得混淆；
+7. 多来源同 prefix 无法关联，必须 INCOMPLETE；
+8. import policy 使用收到属性而不是已 set 后属性；
+9. observer 全表缺字段但逐前缀有值，不得报属性剥离；
+10. malformed 输入按预期拒绝/断连，不得报约束绕过；
+11. after 前断连或 pcap 缺 UPDATE，本轮不得形成 finding；
+12. cleaned 失败保留 after finding，同时阻止后续种子。

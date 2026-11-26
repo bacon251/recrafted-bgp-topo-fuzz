@@ -1,0 +1,54 @@
+---
+ src/fuzzer/fuzzer.cc | 10 ++++++++++
+ src/tools/utils.cc   |  9 +++++++++
+ 2 files changed, 19 insertions(+)
+
+diff --git a/src/fuzzer/fuzzer.cc b/src/fuzzer/fuzzer.cc
+--- a/src/fuzzer/fuzzer.cc
++++ b/src/fuzzer/fuzzer.cc
+@@ -777,10 +777,12 @@ void Fuzzer::Init() {
+ 
+   // Capture network traffic during Init and save to test root directory.
+   std::vector<pid_t> init_tcpdump_pid_list;
++  if (std::getenv("PROTO_FUZZER_DISABLE_BUILTIN_PCAP") == nullptr) {
+   for (const auto& device : devices) {
+     const std::string init_pcap_file =
+         global::GetLogDir() + "init_" + device.device_name + ".pcap";
+     init_tcpdump_pid_list.push_back(SaveTcpdump(device.config, init_pcap_file));
++  }
+   }
+   usleep(SLEEP_UTIME);
+ 
+@@ -1059,6 +1061,10 @@ void KillTcpdump(std::vector<pid_t>& tcpdump_pid_list) {
+ }
+ 
+ void Fuzzer::SaveAllDeviceNetworkPackets(std::vector<pid_t>& tcpdump_pid_list) {
++  if (std::getenv("PROTO_FUZZER_DISABLE_BUILTIN_PCAP") != nullptr) {
++    LOG_INFO("Built-in packet capture disabled for rootless replay\n");
++    return;
++  }
+   for (const auto& device : devices) {
+     const std::string pkg_file_name = global::GetLogDir() + CURRENT_LOG_DIR +
+                                       "/" + device.device_name + "/" +
+diff --git a/src/tools/utils.cc b/src/tools/utils.cc
+--- a/src/tools/utils.cc
++++ b/src/tools/utils.cc
+@@ -12,6 +12,7 @@
+ #include <algorithm>
+ #include <cctype>
+ #include <chrono>
++#include <cstdlib>
+ #include <cstdarg>
+ #include <cstdio>
+ #include <cstring>
+@@ -232,4 +232,10 @@
+ bool ExecuteCommand(const std::string& command) {
++  if (std::getenv("PROTO_FUZZER_DISABLE_PRIVILEGED") != nullptr &&
++      command.rfind("sudo ", 0) == 0) {
++    LOG_WARN("Skipping privileged command in rootless replay: %s\n",
++             command.c_str());
++    return 0;
++  }
+   // LOG_DEBUG("Running command: %s\n", command.c_str());
+   std::string result;
+   FILE* pipe = popen(command.c_str(), "r");

@@ -1,0 +1,34 @@
+{
+  "id": "selection-med-v1",
+  "type": "med_filter",
+  "policy": "X-import-T1",
+  "statements": [],
+  "probes": [
+    {
+      "id": "P-SELECT-T2",
+      "prefix": "203.0.113.0/25",
+      "selection": {
+        "algorithm": "lowest_med",
+        "expected_best": "T2",
+        "candidates": {
+          "T1": {"med": 100},
+          "T2": {"med": 10, "originate": true}
+        }
+      }
+    },
+    {
+      "id": "P-SELECT-T1",
+      "prefix": "198.51.100.0/25",
+      "selection": {
+        "algorithm": "lowest_med",
+        "expected_best": "T1",
+        "candidates": {
+          "T1": {"med": 10},
+          "T2": {"med": 100, "originate": true}
+        }
+      }
+    }
+  ],
+  "template_labels": ["attribute.med"],
+  "med_unchanged_session": "X-N-v4"
+}

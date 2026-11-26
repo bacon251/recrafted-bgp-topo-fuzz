@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "recrafted-bgp-topo-fuzz"
+version = "0.1.0"
+description = "Evidence-driven BGP topology and path-attribute constraint fuzzing"
+requires-python = ">=3.10"
+
+[project.scripts]
+bgptopofuzz = "bgptopofuzz.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["bgptopofuzz*"]
+
+[tool.setuptools.package-data]
+bgptopofuzz = ["assets/*.sh", "assets/*.py", "assets/*.patch", "assets/*.json", "assets/bgp/*.xml", "assets/bgp/*.json"]
