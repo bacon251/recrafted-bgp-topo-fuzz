@@ -47,6 +47,17 @@ class FrrEffectiveTests(unittest.TestCase):
         self.assertIn("Import_Policy", checks[0]["differences"])
         self.assertIn("Export_Policy", checks[0]["differences"])
 
+    def test_attribute_unchanged_med_is_extracted_from_running_config(self):
+        changed = self.config.replace(
+            "neighbor 10.0.23.2 soft-reconfiguration inbound",
+            "neighbor 10.0.23.2 attribute-unchanged med\n"
+            "  neighbor 10.0.23.2 soft-reconfiguration inbound")
+        records = running_config_records("X", changed)
+        n = next(record for record in records if record["Remote_IP"] == "10.0.23.2")
+        t = next(record for record in records if record["Remote_IP"] == "10.0.12.1")
+        self.assertTrue(n["Attribute_Unchanged_Med"])
+        self.assertFalse(t["Attribute_Unchanged_Med"])
+
     def test_every_intended_directive_must_be_running(self):
         satisfied = directive_check("X", self.config, self.config + "\nlog syslog informational\n")
         self.assertEqual(satisfied["status"], "SATISFIED")

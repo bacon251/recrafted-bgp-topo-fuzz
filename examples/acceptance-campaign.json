@@ -1,0 +1,30 @@
+{
+  "schema_version": "bgptopofuzz.campaign/v1",
+  "name": "route-set-med-aigp-selection-acceptance",
+  "groups": [
+    {
+      "id": "route-set-base",
+      "compiled": "build/t02-base",
+      "projection": "build/t04-fuzzer",
+      "constraints": "build/t09-constraints/base.json"
+    },
+    {
+      "id": "med-filter",
+      "compiled": "build/t06-med-v2",
+      "projection": "build/t06-med-v2-fuzzer",
+      "constraints": "build/t09-constraints/med.json"
+    },
+    {
+      "id": "aigp-metric",
+      "compiled": "build/t07-aigp-v2",
+      "projection": "build/t07-aigp-v2-fuzzer",
+      "constraints": "build/t09-constraints/aigp.json"
+    },
+    {
+      "id": "selection-med",
+      "compiled": "build/t07-selection-v2",
+      "projection": "build/t07-selection-fuzzer-v2",
+      "constraints": "build/t09-constraints/selection.json"
+    }
+  ]
+}

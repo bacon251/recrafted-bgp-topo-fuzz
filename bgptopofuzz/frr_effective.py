@@ -19,22 +19,34 @@ def parse_running_config(text):
             peer, remote_as = match.groups()
             peers.setdefault(peer, {"Node": None, "Local_AS": local_as,
                                     "Remote_AS": remote_as, "Remote_IP": peer,
-                                    "Import_Policy": [], "Export_Policy": []})
+                                    "Import_Policy": [], "Export_Policy": [],
+                                    "Attribute_Unchanged_Med": False})
             continue
         match = re.fullmatch(r"neighbor (\S+) update-source (\S+)", line)
         if match:
             peer, source = match.groups()
             peers.setdefault(peer, {"Node": None, "Local_AS": local_as,
                                     "Remote_AS": None, "Remote_IP": peer,
-                                    "Import_Policy": [], "Export_Policy": []})
+                                    "Import_Policy": [], "Export_Policy": [],
+                                    "Attribute_Unchanged_Med": False})
             peers[peer]["Local_IP"] = source
+            continue
+        match = re.fullmatch(r"neighbor (\S+) attribute-unchanged med", line)
+        if match:
+            peer = match.group(1)
+            peers.setdefault(peer, {"Node": None, "Local_AS": local_as,
+                                    "Remote_AS": None, "Remote_IP": peer,
+                                    "Import_Policy": [], "Export_Policy": [],
+                                    "Attribute_Unchanged_Med": False})
+            peers[peer]["Attribute_Unchanged_Med"] = True
             continue
         match = re.fullmatch(r"neighbor (\S+) route-map (\S+) (in|out)", line)
         if match:
             peer, policy, direction = match.groups()
             peers.setdefault(peer, {"Node": None, "Local_AS": local_as,
                                     "Remote_AS": None, "Remote_IP": peer,
-                                    "Import_Policy": [], "Export_Policy": []})
+                                    "Import_Policy": [], "Export_Policy": [],
+                                    "Attribute_Unchanged_Med": False})
             peers[peer]["Import_Policy" if direction == "in" else "Export_Policy"] = [policy]
     if local_as is None:
         raise ValueError("running configuration has no router bgp declaration")

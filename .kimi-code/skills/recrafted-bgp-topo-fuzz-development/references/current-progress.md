@@ -102,18 +102,19 @@
 ## T08 已验收（多 ConfigurationGroup 运行管理）
 
 - `run-campaign` 在启动前核对 materialized/binding/projection/constraints、实际配置文件哈希和 FRR 目标版本；重复语义组、错误引用和篡改配置均拒绝执行。组间顺序独立 runtime，逐组保存进度，不启用反馈，finding 不被其他组 INCOMPLETE 吞掉。
-- 153项 unittest 通过。最终增强版 `build/t08-two-group-campaign-v2/` 两组各两次真实重放均 NO_VIOLATION，campaign SHA-256=`5b194820b469d8bbed3ccbc2b3b6a2cd2f5ac9b4eeae847db30448162dcb4891`。
-- `delivery-verification.json` 核对12个 RunRecord 和无残留 PID；基础语义 SHA-256=`bee09547e2669b534ddbedaa200befe3f6c9d29a9c56aa13388238eb3b92707e`，选路语义 SHA-256=`807a26db4b0ebdc8d5e3a3c944228c103b6d23079366ee6deb3487bc74d5fe74`。
-- `python3 -m build` 隔离构建通过；从生成的 sdist 运行153项测试通过；仅从 wheel 安装目录完成真实 CLI compile/project-fuzzer。wheel 包含 campaign、FRR/Batfish/BGP 资产，sdist 包含 fixture_support、examples 和文档。
+- 176项 unittest 通过。最终 `build/t09-acceptance-campaign-v4/` 基础、MED、AIGP、选路四组各两次真实重放均 NO_VIOLATION，campaign SHA-256=`bc927ba9b75116ffcbdcbfdb90678acc8e2fb8c24853460f9ff68493b7b29c95`。
+- `delivery-verification.json` 核对30个 RunRecord 的原始 wire 序列及 MED/AIGP、下游 import、接收/安装属性、候选 session、R6、逐 probe witness、三阶段恢复和无残留 PID，全部 SATISFIED。四组语义 SHA-256 分别为 `bee09547e2669b534ddbedaa200befe3f6c9d29a9c56aa13388238eb3b92707e`、`8a36c95d490bffd25b9d6025ecb0f2663a9a5cf54b10e68dd277c72d52fef8d9`、`82eec2eafe6967b3cf0bc643aebd4aa297468db086804ce7446c8f809a847fbf`、`807a26db4b0ebdc8d5e3a3c944228c103b6d23079366ee6deb3487bc74d5fe74`。
+- 双轴复核发现的 wire 属性/哈希、R5 下游 import 与接收/安装、R6 前提、session 门控、export 默认 MED 转换、逐 probe witness 和 stack/observer 指纹缺口均已修复并有反例。FeatureOverlay 追加 statement/probe 是契约允许行为，不是覆盖。MED 新哈希与旧组不同仅因 observer 统一补充 `aigp: null`，路由与属性行为未变。
+- `python3 -m build` 隔离构建通过；从生成的 sdist 运行176项测试通过；仅从 wheel 安装目录完成真实 CLI compile/project-fuzzer。wheel 包含 campaign、FRR/Batfish/BGP 资产，sdist 包含 fixture_support、examples 和文档。
 
 ## 当前增量
 
-- T09：最终文档同步、仓库清理和用户指定远程上传；尚未 commit/push。
+- T09：最终文档同步、仓库清理和用户指定远程上传；已创建 root commit `d27e17a`，复核修复待提交，尚未 push。
 - 当前没有通用属性 AST、AIGP best-path 或 malformed 验收。
 
 ## 不得误判
 
-- 当前没有新的真实闭环或新协议漏洞结论。
+- 已有最终四组真实闭环；没有发现可据此声明的新协议漏洞，NO_VIOLATION 仅限当前 FeatureCard。
 - 旧仓库的历史实验结果不自动成为新仓库的验证结果。
 - 全量 XML 是结构目录，不是可直接发送的种子。
 - 最终 push 必须在实际验收后执行，不能把计划数量当完成数量。

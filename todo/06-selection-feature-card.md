@@ -27,7 +27,7 @@ ProtocolFuzzer 只连接 T1→X。OPEN、AS_PATH、NEXT_HOP 和 NLRI 均来自�
 本卡只实现受限的 `lowest_med`，不是通用 BGP best-path 模拟器。必须同时满足：
 
 1. 两个候选均来自同一 neighboring AS。当前 T1/T2 都是 AS65010；不同 AS 的声明在物化时直接拒绝，不能套用默认跨 AS MED 比较。
-2. RIB 中两个候选都有效、来源 peer 唯一、NEXT_HOP 和 MED 已观测。
+2. T1/T2 候选 session 均为 Established；RIB 中两个候选都有效、来源 peer 唯一、NEXT_HOP 和 MED 已观测。候选断连后的残留 RIB 只判 INCOMPLETE。
 3. 两个候选的 LOCAL_PREF 相同。路径未显式显示时只使用实际 RIB 的 `defaultLocPrf`；缺该默认值是 `INCOMPLETE`。
 4. 两个候选都是非空 AS_SEQUENCE 且长度相同；当前长度均为1。AS_SET、不同路径长度和未建模的 Add-Path 不在本卡内。
 5. 两个候选均无 AIGP；存在 AIGP 时本卡为 `INCOMPLETE`。
@@ -41,7 +41,7 @@ FRR 的完整 RIB JSON 只在最佳路径上写 `bestpath: true`，非最佳路�
 
 - daemon 预检从 X 的实际 RIB 确认两个 T2 静态起源的 prefix、peer、MED、AS_PATH、NEXT_HOP、ORIGIN；缺候选为未就绪，属性错误为 `CONFIG_MISMATCH`。
 - before 允许 T2 的静态起源及其正常传播，T1 的旧注入路径才是无效基线。runner 必须按 probe ID 读取完整 materialized probe，不能使用缺少 `selection` 的 wire binding seed 判断基线。
-- R6-export 只检查下游 N，不把 T1/T2 候选 session 当作额外传播目标。对 N 独立执行 export policy，并比较实际 Adj-Out 是否为声明最佳路径及其 MED。
+- R6-export 只检查下游 N，不把 T1/T2 候选 session 当作额外传播目标。只有 R6 best 规则为 SATISFIED 时才适用；随后对 N 独立执行 export policy，并比较实际 best source 的 Adj-Out 及 MED。R6 前提不完整时 export 不得另造 violation 来覆盖 INCOMPLETE。
 - cleaned 必须恢复到本 attempt before，且 T1 注入 session 已断开。恢复报文不能被当作 after 报文，清理失败也不能删除 after finding。
 - T2 在注入前后始终最佳时不要求产生新的 X→N UPDATE；此时以完整 Adj-Out、下游证据和恢复结果判定。T1 改选或普通对照产生新最佳路径时，必须在 after 截止前看到对应 export UPDATE。
 
@@ -60,11 +60,12 @@ FRR 10.7.1 的 staticd 由 mgmtd 后端管理。配置经 vtysh integrated `frr.
 
 ## 实际证据
 
-- 标准测试：`python3 -m unittest discover -s tests -v`，146项通过，覆盖两种胜者、错误 best/export、静态起源、不同 AS、缺前提和 FRR 非最佳标志。
+- 标准测试：`python3 -m unittest discover -s tests -v`，176项通过，覆盖两种胜者、错误 best/export、静态起源、不同 AS、候选 session 断连、缺前提、FRR 非最佳标志和 R6-export 前提门控。
 - Batfish：`build/t07-selection-analysis-v2/`，17项静态检查 SATISFIED；本轮服务已停止。
 - daemon：`build/t07-selection-daemon-v11/`，22项检查 SATISFIED，包含两个静态起源的实际 RIB。
 - 在线组：`build/t07-selection-group-v6/group-result.json`，两次重放均 `NO_VIOLATION`，语义 SHA-256=`807a26db4b0ebdc8d5e3a3c944228c103b6d23079366ee6deb3487bc74d5fe74`。
 - 交叉检查：`build/t07-selection-group-v6/delivery-verification.json`，6个 RunRecord 均为 `NO_VIOLATION`，三阶段完整稳定、注入 pcap 身份与输入匹配、export pcap 按 after 截止时间核对、cleanup SATISFIED、无残留 PID。
+- 最终复核：`build/t09-acceptance-campaign-v4/groups/selection-med/`，两次重放均 NO_VIOLATION，语义 SHA-256 保持 `807a26db4b0ebdc8d5e3a3c944228c103b6d23079366ee6deb3487bc74d5fe74`；本次另核对原始 wire MED、候选 session、R6-export 前提门控和独立 MED 保持配置。
 - FRR bgpd SHA-256=`cfa58bd259fdea204be03044097390770740801540c7d12683dc1a8ec3b5ed56`；ProtocolFuzzer SHA-256=`7417da6498d7f1819c9d86091ee63ed096d3155326b979f2fe61fb2631a7f64c`。
 
 ## 边界

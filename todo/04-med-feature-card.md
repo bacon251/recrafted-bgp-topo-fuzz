@@ -31,7 +31,7 @@ FRR 在 eBGP 出口默认清除 MED；只有显式配置 `neighbor … attribute
 3. 独立约束从 daemon 实际 AST 提取，不从 renderer 反推。
 4. R4 比较 wire 对应 pre-policy MED 与输入 MED。
 5. R3 分别比较 Loc-RIB 与 Adj-Out 是否符合独立 AST 的 set/export 结果。
-6. R5 比较下游 RIB 是否保持 export 后的 MED。
+6. R5 先独立执行下游 import；`R5:RECEIVE_MED` 比较 pre-policy Adj-In 的 MED，`R5:DOWNSTREAM_MED` 将收到路径经下游 import 求值后再比较 accepted/Loc-RIB，避免任一阶段的改写被另一阶段掩盖。DUT 已宣告但下游缺证据时为 INCOMPLETE，不能记 N/A。
 7. 两次真实重放、三阶段稳定快照、双向 pcap 和 cleaned 全部通过才可称当前 FeatureCard 闭环。
 
 ## 正例与反例
@@ -47,6 +47,7 @@ FRR 在 eBGP 出口默认清除 MED；只有显式配置 `neighbor … attribute
 - daemon：`build/t06-med-v2-daemon/`，13 项 SATISFIED。
 - 在线组：`build/t06-med-v2-group/group-result.json`，两次重放均 NO_VIOLATION，语义 SHA-256=`22312287df5ede2bf332da7458a836b1c8b76c0a313e80bf76a712636791b565`。
 - 交叉检查：`build/t06-med-v2-group/delivery-verification.json`，10 个真实 RunRecord，MED 在 X→N 与 N 均为200，清理完成且无残留 PID。
+- 最终复核：`build/t09-acceptance-campaign-v4/groups/med-filter/`，两次重放均 NO_VIOLATION，语义 SHA-256=`8a36c95d490bffd25b9d6025ecb0f2663a9a5cf54b10e68dd277c72d52fef8d9`。新哈希相对旧组仅因 observer 统一补充 `aigp: null`；本次另核对原始 wire MED、下游 import、接收/安装属性及独立 MED 保持配置。
 
 ## 边界
 

@@ -44,7 +44,7 @@ rule source → applicability → wire input → expected → actual → raw evi
 - R0.1 实际 daemon 配置哈希、stack/version 与 ConfigurationGroup 匹配。
 - R0.2 Batfish 提取的 AS、地址、session、policy 绑定、statement/default 与 MaterializedExperiment 一致。
 - R0.3 pcap 中 socket 源/目的、双方 OPEN 的 AS/Router ID/capabilities 与 FuzzerBinding 一致。
-- R0.4 pcap 中 UPDATE 的顺序、prefix、属性和有效输入哈希属于当前 attempt。
+- R0.4 从 TCP payload 解析 speaker 的 OPEN→KEEPALIVE→UPDATE，逐包核对原始字节及顺序；projection sequence 哈希由这些包重新计算，不能照抄 manifest。UPDATE 的 prefix、AS_PATH、NEXT_HOP、MED/AIGP 等声明属性必须与实际字节解析结果一致并属于当前 attempt。
 - R0.5 after 阶段所需 session 和 observer 完整；before 不含本轮将判为绕过的既有路径。
 
 任一必要项失败，本轮相关规则 `INCOMPLETE`。配置/模型不一致属于实验工具问题，不是 DUT bug。
@@ -123,7 +123,7 @@ FeatureCard 必须给出：`input validity → expected parse disposition → ex
 
 - DUT Adj-Out 与独立 pcap UPDATE 不一致：先检查 observer/采集归因，形成工具或协议调查线索；没有精确映射规则时不直接报 DUT 绕过。
 - 下游 pre-policy Adj-In 与 wire 输入按 FeatureCard 比较，可发现接收解析阶段的属性丢失/改写。
-- 下游 Loc-RIB 再由下游自己的 R1 规则判断。
+- 下游 Loc-RIB 再由下游自己的 R1 规则判断；permit 时必须先将收到路径经下游 import 求值，再单独比较 accepted 路径属性，不能用 accepted 的正确值掩盖 pre-policy 接收改写，也不能用 pre-policy 的正确值掩盖 accepted 改写。
 - 同一 Sequence 的 import→export→downstream 绕过链只形成一个 finding，保留全部阶段事件，不按节点数重复计数。
 
 ## 9. R6：选路约束（按需启用）
@@ -152,7 +152,7 @@ FeatureCard 必须给出：`input validity → expected parse disposition → ex
 | `P-IMPORT` | deny | 无候选，不支持 export 通过结论 |
 | `P-EXPORT` | permit | deny |
 
-组级 `NO_VIOLATION` 必须覆盖声明的 permit/deny witness，且所有必需规则完整。一个 seed 的 `NO_CHANGE`、两组空集合相等或跨栈结果相同均不足以推出通过。
+每个 probe 都必须覆盖其声明为 APPLICABLE 的 permit/deny witness，不能用其他 probe 的 witness 替代。组级 `NO_VIOLATION` 必须覆盖全部声明 witness，且所有必需规则完整。一个 seed 的 `NO_CHANGE`、两组空集合相等或跨栈结果相同均不足以推出通过。
 
 ## 12. 最少误判反例
 

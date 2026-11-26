@@ -9,6 +9,16 @@ from .jsonutil import semantic_sha256, write_json
 from .observation import SCHEMA
 from .vty import query
 
+OBSERVER_PROFILE = {
+    "schema_version": "bgptopofuzz.frr-observer/v1",
+    "adj_in_semantics": "PRE_POLICY",
+    "required_views": ["neighbors", "rib", "adj_in", "adj_out"],
+    "aigp_detail": "per-prefix and per-neighbor paths",
+    "stable_snapshots": 2,
+    "max_attempts": 10,
+    "settle_seconds": 1,
+}
+
 
 def as_path(value):
     if value is None:
@@ -160,7 +170,7 @@ def collect_node(materialized, runtime, node, output):
     entry = {
         "view_status": {"rib": "OBSERVED", "adj_in": "OBSERVED",
                         "adj_out": "OBSERVED", "neighbors": "OBSERVED"},
-        "adj_in_semantics": "PRE_POLICY",
+        "adj_in_semantics": OBSERVER_PROFILE["adj_in_semantics"],
         "neighbors": [], "rib": {}, "adj_in": {}, "adj_out": {},
     }
     errors = []
@@ -254,7 +264,9 @@ def collect_observation(materialized, runtime, phase, output, wire=None):
 
 
 def collect_stable(materialized, runtime, phase, output, probe, wire=None,
-                   attempts=10, settle_seconds=1):
+                   attempts=None, settle_seconds=None):
+    attempts = OBSERVER_PROFILE["max_attempts"] if attempts is None else attempts
+    settle_seconds = OBSERVER_PROFILE["settle_seconds"] if settle_seconds is None else settle_seconds
     output = Path(output)
     last = None
     for attempt in range(1, attempts + 1):

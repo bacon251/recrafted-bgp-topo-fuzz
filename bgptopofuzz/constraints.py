@@ -84,6 +84,7 @@ def extract_constraints(materialized, daemon_evidence, prefix_texts):
         nodes.setdefault(node, {"peers": {}})["peers"][peer] = {
             "remote_as": int(actual["Remote_AS"]),
             "local_address": actual["Local_IP"],
+            "attribute_unchanged_med": actual.get("Attribute_Unchanged_Med", False),
             **assignments,
         }
     address_nodes = {}

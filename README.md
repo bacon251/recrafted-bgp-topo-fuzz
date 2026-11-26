@@ -15,7 +15,7 @@
 - rootless 在线 Observation、before/after/cleaned、独立 pcap、组内恢复和固定重放；
 - 单栈 route-set、MED 过滤/转换/保持、合法 AIGP metric 解析/保持，以及受限双候选 MED 选路 FeatureCard。
 
-**当前边界**：没有通用属性 AST、AIGP best-path、完整 BGP tie-break 或 malformed 属性验收。Batfish/daemon `SATISFIED` 证明配置证据；`CONSTRAINT_VIOLATION` fixture 是 checker 负例；真实组级 `NO_VIOLATION` 只覆盖对应 FeatureCard，不是协议整体正确性证明。最新标准测试为153项 unittest 通过。
+**当前边界**：没有通用属性 AST、AIGP best-path、完整 BGP tie-break 或 malformed 属性验收。Batfish/daemon `SATISFIED` 证明配置证据；`CONSTRAINT_VIOLATION` fixture 是 checker 负例；真实组级 `NO_VIOLATION` 只覆盖对应 FeatureCard，不是协议整体正确性证明。最新标准测试为176项 unittest 通过。
 
 ## 快速开始
 
@@ -88,7 +88,7 @@ python3 -m bgptopofuzz run-group build/t02-base build/t04-fuzzer \
   --output build/t05-group --replays 2
 ```
 
-runner 对每种子保存 before/after/cleaned、原始 FRR JSON、双向 pcap、RunRecord 和 verdict。before 不完整或含残留禁止发包；after 在断连前稳定采集；cleaned 失败停止后续种子但保留 after finding。重放比较排除 version、uptime、TCP 临时端口等瞬态差异。基础组交叉验证证据为 `build/t05-group-v5/group-result.json` 和 `build/t05-group-v5/delivery-verification.json`。
+runner 对每种子保存 before/after/cleaned、原始 FRR JSON、双向 pcap、RunRecord 和 verdict。pcap 会解析 speaker 的 OPEN→KEEPALIVE→UPDATE 原始字节并重算 sequence 哈希，同时核对 MED/AIGP 等声明属性。before 不完整或含残留禁止发包；after 在断连前稳定采集；cleaned 失败停止后续种子但保留 after finding。每个 probe 都必须覆盖自己的声明 witness，不能由其他 probe 代替。重放比较排除 version、uptime、TCP 临时端口等瞬态差异。基础组交叉验证证据为 `build/t05-group-v5/group-result.json` 和 `build/t05-group-v5/delivery-verification.json`。
 
 多个配置组使用顺序 campaign，不并行复用拓扑，也不启用反馈引导：
 
@@ -99,7 +99,7 @@ python3 -m bgptopofuzz run-campaign examples/two-group-campaign.json \
   --output build/t08-two-group-campaign --replays 2
 ```
 
-manifest 中的相对路径以仓库根目录为工作目录。campaign 在启动任何拓扑前核对各组 materialized、binding、projection、独立约束、实际配置文件哈希和 FRR 目标版本，拒绝重复语义组；每组使用独立 runtime，逐组保存进度。任一完整 finding 不会被其他组的 `INCOMPLETE` 吞掉。最终增强版证据为 `build/t08-two-group-campaign-v2/campaign-result.json` 和同目录 `delivery-verification.json`，两组各两次真实重放共12个 RunRecord 均通过。
+manifest 中的相对路径以仓库根目录为工作目录。campaign 在启动任何拓扑前核对各组 materialized、binding、projection、独立约束、实际配置文件哈希和 FRR 目标版本，并将实际 stack、OPEN/capabilities 与 observer 配置纳入语义指纹，拒绝重复语义组；每组使用独立 runtime，逐组保存进度。任一完整 finding 不会被其他组的 `INCOMPLETE` 吞掉。最终四组验收使用 `examples/acceptance-campaign.json`，证据为 `build/t09-acceptance-campaign-v4/campaign-result.json` 和同目录 `delivery-verification.json`：基础、MED、AIGP、选路各两次真实重放，共30个 RunRecord 均通过。
 
 标准分发构建使用 `python3 -m build`。sdist 包含 examples、测试与开发文档；wheel 包含 CLI、FRR/Batfish 接入资产和 BGP 全量模板。构建产物写入本地 `build/`，不上传生成目录。
 

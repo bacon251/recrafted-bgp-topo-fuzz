@@ -16,7 +16,7 @@
 
 - R4：pre-policy Adj-In 的 AIGP metric 必须与 wire 输入一致。
 - R3：Loc-RIB 和 post-policy Adj-Out 必须与独立约束推导的 metric 一致。
-- R5：下游 RIB 必须保持该 metric。
+- R5：先独立执行下游 import；`R5:RECEIVE_AIGP` 比较 pre-policy Adj-In，`R5:DOWNSTREAM_AIGP` 比较 accepted/Loc-RIB，二者不得互相替代。DUT 已宣告但下游缺证据时不得记 N/A。
 - 缺少 detail、路径无法绑定、wire 不完整或视图语义错误时为 INCOMPLETE。
 - FRR 全表摘要省略 AIGP 时不得推断属性被剥离；必须合并逐前缀 detail。
 
@@ -26,6 +26,7 @@
 - daemon：13 项生效检查通过。
 - 在线组：`build/t07-aigp-group-v2/group-result.json`，两次重放均 NO_VIOLATION，语义 SHA-256=`82eec2eafe6967b3cf0bc643aebd4aa297468db086804ce7446c8f809a847fbf`。
 - 交叉检查：`build/t07-aigp-group-v2/delivery-verification.json`，8 个真实 RunRecord；RIB、Adj-In、Adj-Out 和下游 detail 的 `aigpMetric` 均为100，清理完成且无残留 PID。
+- 最终复核：`build/t09-acceptance-campaign-v4/groups/aigp-metric/`，两次重放均 NO_VIOLATION，语义 SHA-256 保持 `82eec2eafe6967b3cf0bc643aebd4aa297468db086804ce7446c8f809a847fbf`；本次另核对原始 wire AIGP、下游 import 及接收/安装属性。
 
 ## 曾经修正的采集错误
 

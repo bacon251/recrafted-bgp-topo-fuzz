@@ -22,13 +22,15 @@ def daemon_evidence(materialized):
         return {"type": "DAEMON_POLICY_AST", "policy": name, "status": "SATISFIED",
                 "actual": rules}
 
-    def peer(node, remote_ip, local_as, local_ip, remote_as, import_policy, export_policy):
+    def peer(node, remote_ip, local_as, local_ip, remote_as, import_policy, export_policy,
+             attribute_unchanged_med=False):
         return {
             "type": "BGP_PEER_CONFIGURATION", "node": node, "remote_ip": remote_ip,
             "status": "SATISFIED",
             "actual": {"Node": node.lower(), "Remote_IP": remote_ip, "Local_AS": local_as,
                        "Local_IP": local_ip, "Remote_AS": str(remote_as),
-                       "Import_Policy": [import_policy], "Export_Policy": [export_policy]},
+                       "Import_Policy": [import_policy], "Export_Policy": [export_policy],
+                       "Attribute_Unchanged_Med": attribute_unchanged_med},
         }
 
     accept_all = [{"sequenceNumber": 65535, "type": "permit", "matchClauses": [],
@@ -65,7 +67,10 @@ def daemon_evidence(materialized):
              bound_policy(materialized["injection"]["session"], "import"),
              bound_policy(materialized["injection"]["session"], "export")),
         peer("X", "10.0.23.2", 65020, "10.0.23.1", 65030,
-             bound_policy("X-N-v4", "import"), bound_policy("X-N-v4", "export")),
+             bound_policy("X-N-v4", "import"), bound_policy("X-N-v4", "export"),
+             attribute_unchanged_med=any(
+                 feature["type"] == "med_filter" and feature["med_unchanged_session"] == "X-N-v4"
+                 for feature in materialized["features"])),
     ])
     return {
         "status": "SATISFIED",

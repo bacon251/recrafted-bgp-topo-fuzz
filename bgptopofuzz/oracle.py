@@ -58,6 +58,15 @@ def transformed_route(route, decision):
     return transformed
 
 
+def expected_export_route(materialized, constraints, dut, peer, source, decision):
+    expected = transformed_route(source, decision)
+    configured = constraints["nodes"][dut]["peers"][peer]
+    local_as = next(node["as"] for node in materialized["topology"]["nodes"] if node["id"] == dut)
+    if configured["remote_as"] != local_as and not configured.get("attribute_unchanged_med", False):
+        expected["med"] = None
+    return expected
+
+
 def issue(rule, code, message):
     return {"rule": rule, "code": code, "message": message}
 
@@ -91,6 +100,20 @@ def check_common(snapshot, materialized, probe, after):
     return problems
 
 
+def checked_candidate(path, description, require_best=False):
+    if path.get("valid") is not True or not path.get("next_hops"):
+        raise ObservationError(description + " validity/next-hop is not established")
+    if require_best and path.get("best") is not True:
+        raise ObservationError(description + " is not the unique best source")
+    return path
+
+
+def checked_sessions(node, addresses):
+    for address in addresses:
+        if session_state(node, address) != "established":
+            raise ObservationError("required session is not Established: " + address)
+
+
 def import_rule(after, constraints, dut, speaker, probe):
     name = "R1:IMPORT_ROUTE_SET"
     try:
@@ -101,12 +124,13 @@ def import_rule(after, constraints, dut, speaker, probe):
         received_table = view(node, "adj_in", speaker, node.get("adj_in_semantics"))
         received = unique_path(paths(received_table, probe["prefix"]),
                                "received path association")
+        checked_candidate(received, "received import candidate")
         configured = constraints["nodes"][dut]["peers"][speaker]
         decision = evaluate_assignment(configured["import"], received)
         rib = paths(view(node, "rib"), probe["prefix"])
         accepted = [path for path in rib if path.get("peer") == speaker]
         if accepted:
-            actual = pre_export_source(accepted)
+            actual = checked_candidate(pre_export_source(accepted), "accepted import candidate")
         else:
             actual = None
         expected = {"accepted": decision["allowed"], "policy": decision["policy"],
@@ -136,9 +160,7 @@ def export_rule(after, constraints, materialized, dut, speaker, peer, probe):
     try:
         node = after["nodes"][dut]
         node["name"] = dut
-        for address in (speaker, peer):
-            if session_state(node, address) != "established":
-                raise ObservationError("required session is not Established: " + address)
+        checked_sessions(node, (speaker, peer))
         rib = paths(view(node, "rib"), probe["prefix"])
         candidates = [path for path in rib if path.get("peer") == speaker]
         outbound = paths(view(node, "adj_out", peer), probe["prefix"])
@@ -146,9 +168,7 @@ def export_rule(after, constraints, materialized, dut, speaker, peer, probe):
             if outbound:
                 raise ObservationError("Adj-Out contains a path without an attributable Loc-RIB source")
             return result(name, "NOT_APPLICABLE", {"candidate": False}, {"advertised": False}), None
-        source = pre_export_source(candidates)
-        if source.get("valid") is not True or not source.get("next_hops"):
-            raise ObservationError("export candidate validity/next-hop is not established")
+        source = checked_candidate(pre_export_source(candidates), "export candidate", require_best=True)
         configured = constraints["nodes"][dut]["peers"][peer]
         decision = evaluate_assignment(configured["export"], source)
         advertised = unique_path(outbound, "advertised path association") if outbound else None
@@ -187,14 +207,88 @@ def med_result(name, expected_med, actual_path, evidence):
                       name, code, "MED differs from the independently derived value")
 
 
+def downstream_evidence(after, constraints, dut, peer, probe):
+    downstream_name = constraints.get("address_nodes", {}).get(peer)
+    if downstream_name is None:
+        return None
+    local_address = constraints["nodes"][dut]["peers"][peer]["local_address"]
+    import_result, import_error = import_rule(after, constraints, downstream_name, local_address, probe)
+    rule_name = "R5:DOWNSTREAM_IMPORT_ROUTE_SET:" + peer
+    import_result["rule"] = rule_name
+    if import_error is not None:
+        import_error["rule"] = rule_name
+    evidence = {
+        "import": (import_result, import_error),
+        "received_path": None,
+        "installed_path": None,
+        "expected_path": None,
+        "import_allowed": None,
+        "error": None,
+    }
+    try:
+        downstream = after["nodes"][downstream_name]
+        downstream["name"] = downstream_name
+        checked_sessions(downstream, (local_address,))
+        received = unique_path(paths(view(
+            downstream, "adj_in", local_address, downstream.get("adj_in_semantics")),
+            probe["prefix"]), "downstream received path association")
+        evidence["received_path"] = checked_candidate(received, "downstream received candidate")
+        decision = evaluate_assignment(
+            constraints["nodes"][downstream_name]["peers"][local_address]["import"], received)
+        evidence["expected_path"] = transformed_route(received, decision) \
+            if decision["allowed"] else None
+        evidence["import_allowed"] = decision["allowed"]
+        downstream_paths = [path for path in paths(view(downstream, "rib"), probe["prefix"])
+                            if path.get("peer") == local_address]
+        if downstream_paths:
+            evidence["installed_path"] = checked_candidate(
+                pre_export_source(downstream_paths), "downstream accepted candidate")
+    except (KeyError, ObservationError, PolicyError, ValueError) as error:
+        evidence["error"] = str(error)
+    return evidence
+
+
+def downstream_attribute_results(after, constraints, dut, peer, probe, kind, expected_metric):
+    downstream = downstream_evidence(after, constraints, dut, peer, probe)
+    if downstream is None:
+        return []
+    result_function = med_result if kind == "MED" else aigp_result
+    results = [downstream["import"]]
+    received_name = "R5:RECEIVE_%s:%s" % (kind, peer)
+    if downstream["received_path"] is None:
+        results.append((result(received_name, "INCOMPLETE"),
+                        issue(received_name, "OBSERVATION_OR_POLICY_INCOMPLETE",
+                              downstream["error"] or "downstream pre-policy path is unavailable")))
+    else:
+        results.append(result_function(received_name, expected_metric, downstream["received_path"],
+                                       ["adj_out", "downstream_adj_in"]))
+    installed_name = "R5:DOWNSTREAM_%s:%s" % (kind, peer)
+    if downstream["import_allowed"] is True and downstream["installed_path"] is not None:
+        expected_path = downstream["expected_path"]
+        expected_installed = expected_path.get("med") if kind == "MED" else aigp_metric(
+            expected_path, expected_metric)
+        results.append(result_function(installed_name, expected_installed, downstream["installed_path"],
+                                       ["adj_out", "downstream_adj_in", "downstream_rib"]))
+    elif downstream["import_allowed"] is None:
+        results.append((result(installed_name, "INCOMPLETE"),
+                        issue(installed_name, "OBSERVATION_OR_POLICY_INCOMPLETE",
+                              downstream["error"] or "downstream import decision is unavailable")))
+    else:
+        results.append((result(installed_name, "NOT_APPLICABLE",
+                               {"accepted": False, "import_decision_covered": True}), None))
+    return results
+
+
 def import_med_rules(after, constraints, dut, speaker, probe):
     if "med" not in probe:
         return []
     try:
         node = after["nodes"][dut]
         node["name"] = dut
+        checked_sessions(node, (speaker,))
         received = unique_path(paths(view(node, "adj_in", speaker, node.get("adj_in_semantics")),
                                probe["prefix"]), "MED received path association")
+        checked_candidate(received, "MED received candidate")
         parse_result = med_result("R4:PARSE_MED", probe["med"], received, ["adj_in"])
         configured = constraints["nodes"][dut]["peers"][speaker]
         decision = evaluate_assignment(configured["import"], received)
@@ -203,13 +297,14 @@ def import_med_rules(after, constraints, dut, speaker, probe):
         expected_path = transformed_route(received, decision)
         rib = paths(view(node, "rib"), probe["prefix"])
         accepted = [path for path in rib if path.get("peer") == speaker]
-        actual = pre_export_source(accepted) if accepted else None
+        actual = checked_candidate(pre_export_source(accepted), "accepted attribute candidate") \
+            if accepted else None
         transform_result = med_result("R3:IMPORT_MED", expected_path.get("med"), actual,
                                       ["adj_in", "rib"])
         return [parse_result, transform_result]
     except (KeyError, ObservationError, PolicyError, ValueError) as error:
-        return [result("R3:R4:MED", "INCOMPLETE"), issue(
-            "R3:R4:MED", "OBSERVATION_OR_POLICY_INCOMPLETE", str(error))]
+        return [(result("R3:R4:MED", "INCOMPLETE"), issue(
+            "R3:R4:MED", "OBSERVATION_OR_POLICY_INCOMPLETE", str(error)))]
 
 
 def export_med_rules(after, constraints, materialized, dut, speaker, peer, probe):
@@ -218,34 +313,29 @@ def export_med_rules(after, constraints, materialized, dut, speaker, peer, probe
     try:
         node = after["nodes"][dut]
         node["name"] = dut
+        checked_sessions(node, (speaker, peer))
         rib = paths(view(node, "rib"), probe["prefix"])
         candidates = [path for path in rib if path.get("peer") == speaker]
         if not candidates:
             return []
-        source = pre_export_source(candidates)
+        source = checked_candidate(pre_export_source(candidates), "MED export candidate",
+                                   require_best=True)
         configured = constraints["nodes"][dut]["peers"][peer]
         decision = evaluate_assignment(configured["export"], source)
         if not decision["allowed"]:
             return []
-        expected_path = transformed_route(source, decision)
+        expected_path = expected_export_route(materialized, constraints, dut, peer, source, decision)
         outbound = paths(view(node, "adj_out", peer), probe["prefix"])
         advertised = unique_path(outbound, "MED advertised path association") if outbound else None
         results = [med_result("R3:EXPORT_MED:" + peer, expected_path.get("med"), advertised,
                               ["rib", "adj_out"])]
-        downstream_name = constraints.get("address_nodes", {}).get(peer)
-        if advertised is not None and downstream_name is not None:
-            downstream = after["nodes"][downstream_name]
-            downstream["name"] = downstream_name
-            local_address = configured["local_address"]
-            paths_downstream = [path for path in paths(view(downstream, "rib"), probe["prefix"])
-                                if path.get("peer") == local_address]
-            installed = pre_export_source(paths_downstream) if paths_downstream else None
-            results.append(med_result("R5:DOWNSTREAM_MED:" + peer, expected_path.get("med"),
-                                      installed, ["adj_out", "downstream_rib"]))
+        if advertised is not None:
+            results.extend(downstream_attribute_results(
+                after, constraints, dut, peer, probe, "MED", expected_path.get("med")))
         return results
     except (KeyError, ObservationError, PolicyError, ValueError) as error:
-        return [result("R3:R5:MED", "INCOMPLETE"), issue(
-            "R3:R5:MED", "OBSERVATION_OR_POLICY_INCOMPLETE", str(error))]
+        return [(result("R3:R5:MED", "INCOMPLETE"), issue(
+            "R3:R5:MED", "OBSERVATION_OR_POLICY_INCOMPLETE", str(error)))]
 
 
 def aigp_metric(path, fallback):
@@ -276,8 +366,10 @@ def import_aigp_rules(after, constraints, dut, speaker, probe):
     try:
         node = after["nodes"][dut]
         node["name"] = dut
+        checked_sessions(node, (speaker,))
         received = unique_path(paths(view(node, "adj_in", speaker, node.get("adj_in_semantics")),
                                probe["prefix"]), "AIGP received path association")
+        checked_candidate(received, "AIGP received candidate")
         parse_result = aigp_result("R4:PARSE_AIGP", probe["aigp"], received, ["adj_in"])
         configured = constraints["nodes"][dut]["peers"][speaker]
         decision = evaluate_assignment(configured["import"], received)
@@ -286,13 +378,14 @@ def import_aigp_rules(after, constraints, dut, speaker, probe):
         expected_path = transformed_route(received, decision)
         rib = paths(view(node, "rib"), probe["prefix"])
         accepted = [path for path in rib if path.get("peer") == speaker]
-        actual = pre_export_source(accepted) if accepted else None
+        actual = checked_candidate(pre_export_source(accepted), "accepted attribute candidate") \
+            if accepted else None
         transform_result = aigp_result("R3:IMPORT_AIGP", aigp_metric(expected_path, probe["aigp"]),
                                        actual, ["adj_in", "rib"])
         return [parse_result, transform_result]
     except (KeyError, ObservationError, PolicyError, ValueError) as error:
-        return [result("R3:R4:AIGP", "INCOMPLETE"), issue(
-            "R3:R4:AIGP", "OBSERVATION_OR_POLICY_INCOMPLETE", str(error))]
+        return [(result("R3:R4:AIGP", "INCOMPLETE"), issue(
+            "R3:R4:AIGP", "OBSERVATION_OR_POLICY_INCOMPLETE", str(error)))]
 
 
 def export_aigp_rules(after, constraints, materialized, dut, speaker, peer, probe):
@@ -301,11 +394,13 @@ def export_aigp_rules(after, constraints, materialized, dut, speaker, peer, prob
     try:
         node = after["nodes"][dut]
         node["name"] = dut
+        checked_sessions(node, (speaker, peer))
         rib = paths(view(node, "rib"), probe["prefix"])
         candidates = [path for path in rib if path.get("peer") == speaker]
         if not candidates:
             return []
-        source = pre_export_source(candidates)
+        source = checked_candidate(pre_export_source(candidates), "AIGP export candidate",
+                                   require_best=True)
         configured = constraints["nodes"][dut]["peers"][peer]
         decision = evaluate_assignment(configured["export"], source)
         if not decision["allowed"]:
@@ -316,21 +411,14 @@ def export_aigp_rules(after, constraints, materialized, dut, speaker, peer, prob
         results = [aigp_result("R3:EXPORT_AIGP:" + peer,
                                aigp_metric(expected_path, probe["aigp"]), advertised,
                                ["rib", "adj_out"])]
-        downstream_name = constraints.get("address_nodes", {}).get(peer)
-        if advertised is not None and downstream_name is not None:
-            downstream = after["nodes"][downstream_name]
-            downstream["name"] = downstream_name
-            local_address = configured["local_address"]
-            downstream_paths = [path for path in paths(view(downstream, "rib"), probe["prefix"])
-                                if path.get("peer") == local_address]
-            installed = pre_export_source(downstream_paths) if downstream_paths else None
-            results.append(aigp_result("R5:DOWNSTREAM_AIGP:" + peer,
-                                       aigp_metric(expected_path, probe["aigp"]), installed,
-                                       ["adj_out", "downstream_rib"]))
+        if advertised is not None:
+            results.extend(downstream_attribute_results(
+                after, constraints, dut, peer, probe, "AIGP",
+                aigp_metric(expected_path, probe["aigp"])))
         return results
     except (KeyError, ObservationError, PolicyError, ValueError) as error:
-        return [result("R3:R5:AIGP", "INCOMPLETE"), issue(
-            "R3:R5:AIGP", "OBSERVATION_OR_POLICY_INCOMPLETE", str(error))]
+        return [(result("R3:R5:AIGP", "INCOMPLETE"), issue(
+            "R3:R5:AIGP", "OBSERVATION_OR_POLICY_INCOMPLETE", str(error)))]
 
 
 def selection_rule(after, materialized, dut, probe):
@@ -344,6 +432,8 @@ def selection_rule(after, materialized, dut, probe):
             raise PolicyError("lowest MED comparison requires the same neighboring AS")
         node = after["nodes"][dut]
         node["name"] = dut
+        checked_sessions(node, [configured["next_hop"]
+                                for configured in selection["candidates"].values()])
         default_local_pref = node.get("rib_default_local_pref")
         if type(default_local_pref) is not int:
             raise ObservationError("selection has no observed default LOCAL_PREF")
@@ -404,19 +494,28 @@ def selection_rule(after, materialized, dut, probe):
         return result(name, "INCOMPLETE"), issue(name, "OBSERVATION_OR_POLICY_INCOMPLETE", str(error))
 
 
-def selection_export_rule(after, constraints, materialized, dut, peer, probe):
+def selection_export_rule(after, constraints, materialized, dut, peer, probe, best_result):
     name = "R6:EXPORT_BEST_PATH:" + peer
+    if best_result["status"] != "SATISFIED":
+        return result(name, "NOT_APPLICABLE",
+                      {"best_path_rule": best_result["status"]},
+                      {"evaluated": False}, ["rib"]), None
     try:
         selection = probe["selection"]
         selected = selection["expected_best"]
         selected_peer = selection["candidates"][selected]["next_hop"]
         node = after["nodes"][dut]
         node["name"] = dut
+        checked_sessions(node, (peer,))
         rib = paths(view(node, "rib"), probe["prefix"])
-        source = unique_path([path for path in rib if path.get("peer") == selected_peer],
-                             "selected best source path")
+        source = checked_candidate(unique_path([path for path in rib if path.get("best") is True],
+                                               "actual best source path"),
+                                   "selected best source", require_best=True)
+        if source.get("peer") != selected_peer:
+            raise ObservationError("selected best source differs from the R6 result")
         configured = constraints["nodes"][dut]["peers"][peer]
         decision = evaluate_assignment(configured["export"], source)
+        expected_path = expected_export_route(materialized, constraints, dut, peer, source, decision)
         outbound = paths(view(node, "adj_out", peer), probe["prefix"])
         advertised = unique_path(outbound, "selected advertised path") if outbound else None
         if not decision["allowed"] and advertised is not None:
@@ -430,7 +529,7 @@ def selection_export_rule(after, constraints, materialized, dut, peer, probe):
         if not decision["allowed"]:
             return result(name, "SATISFIED", {"advertised": False},
                           {"advertised": False}, ["rib", "adj_out"], "export.deny"), None
-        med_check = med_result(name, source.get("med"), advertised, ["rib", "adj_out"])
+        med_check = med_result(name, expected_path.get("med"), advertised, ["rib", "adj_out"])
         if med_check[0]["status"] == "SATISFIED":
             med_check[0]["witness"] = "export.permit"
         return med_check
@@ -484,8 +583,10 @@ def evaluate_seed(before, after, constraints, materialized, probe_id):
     problems = check_common(before, materialized, probe, False)
     problems += check_common(after, materialized, probe, True)
     problems += baseline_issues(before, materialized, probe)
+    best_evaluation = None
     if "selection" in probe:
-        evaluated = [selection_rule(after, materialized, dut, probe)]
+        best_evaluation = selection_rule(after, materialized, dut, probe)
+        evaluated = [best_evaluation]
     else:
         evaluated = [import_rule(after, constraints, dut, speaker, probe)]
         evaluated.extend(import_med_rules(after, constraints, dut, speaker, probe))
@@ -502,7 +603,8 @@ def evaluate_seed(before, after, constraints, materialized, probe_id):
         side = "right" if candidate["left"] == dut else "left"
         peer_ip = candidate[side + "_endpoint"]["ip"]
         if "selection" in probe:
-            evaluated.append(selection_export_rule(after, constraints, materialized, dut, peer_ip, probe))
+            evaluated.append(selection_export_rule(
+                after, constraints, materialized, dut, peer_ip, probe, best_evaluation[0]))
         else:
             evaluated.append(export_rule(after, constraints, materialized, dut, speaker, peer_ip, probe))
             evaluated.extend(export_med_rules(after, constraints, materialized, dut, speaker, peer_ip, probe))

@@ -157,6 +157,14 @@ class RouteSetOracleTests(unittest.TestCase):
         self.assertEqual(result["verdict"], "INCOMPLETE")
         self.assertIsNone(result["finding"])
 
+    def test_invalid_received_and_nonbest_export_candidates_are_incomplete(self):
+        after = self.install(self.snapshot("P-ALLOW", "after"), "P-ALLOW", advertised=True)
+        after["nodes"]["X"]["adj_in"][T]["203.0.113.0/24"][0]["valid"] = False
+        self.assertEqual(self.evaluate("P-ALLOW", after)["verdict"], "INCOMPLETE")
+        after = self.install(self.snapshot("P-ALLOW", "after"), "P-ALLOW", advertised=True)
+        after["nodes"]["X"]["rib"]["203.0.113.0/24"][0]["best"] = None
+        self.assertEqual(self.evaluate("P-ALLOW", after)["verdict"], "INCOMPLETE")
+
     def test_dirty_baseline_is_not_a_new_bypass(self):
         before = self.install(self.snapshot("P-IMPORT", "before"), "P-IMPORT", rib=True)
         after = self.install(self.snapshot("P-IMPORT", "after"), "P-IMPORT", rib=True)

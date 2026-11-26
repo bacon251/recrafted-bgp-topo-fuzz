@@ -1,4 +1,5 @@
 import copy
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -13,7 +14,7 @@ from .constraints import extract_constraints
 from .errors import ExperimentError
 from .frr_observer import canonical_nodes, collect_stable
 from .frr_runtime import binary_metadata, effective_checks, run_script, sha256_file, write_plan
-from .fuzzer import file_sha256
+from .fuzzer import file_sha256, parse_open, parse_update
 from .jsonutil import read_json, semantic_sha256, write_json
 from .oracle import baseline_issues, evaluate_seed
 
@@ -66,10 +67,7 @@ def run_process(command, cwd, environment, timeout=60):
 
 
 def pcap_rows(path):
-    fields = ["frame.number", "tcp.stream", "ip.src", "ip.dst", "bgp.type",
-              "bgp.open.myas", "bgp.open.identifier",
-              "bgp.update.path_attribute.as_path_segment.as2",
-              "bgp.update.path_attribute.next_hop", "bgp.nlri_prefix"]
+    fields = ["frame.number", "tcp.stream", "ip.src", "ip.dst", "tcp.payload"]
     command = ["tshark", "-r", str(path), "-Y", "bgp", "-T", "fields"]
     for field in fields:
         command.extend(["-e", field])
@@ -82,37 +80,133 @@ def pcap_rows(path):
     return rows
 
 
-def validate_injection_pcap(path, binding, seed):
-    rows = pcap_rows(path)
+def bgp_messages(payload):
+    data = bytes.fromhex(payload.replace(":", "").replace(" ", ""))
+    messages = []
+    offset = 0
+    while offset < len(data):
+        if offset + 19 > len(data):
+            raise ExperimentError("truncated BGP header in TCP payload")
+        if data[offset:offset + 16] != b"\xff" * 16:
+            raise ExperimentError("BGP Marker mismatch in TCP payload")
+        length = int.from_bytes(data[offset + 16:offset + 18], "big")
+        if length < 19 or offset + length > len(data):
+            raise ExperimentError("BGP Length exceeds TCP payload")
+        message = data[offset:offset + length]
+        messages.append({"data": message, "type": message[18],
+                         "sha256": hashlib.sha256(message).hexdigest()})
+        offset += length
+    return messages
+
+
+def expected_wire_packets(expected_wire, declared_sequence_sha256):
+    packets = []
+    for packet in expected_wire["packets"]:
+        data = bytes.fromhex(packet["hex"])
+        if hashlib.sha256(data).hexdigest() != packet["sha256"]:
+            raise ExperimentError("projection wire packet hash mismatch")
+        packets.append({"data": data, "type": data[18], "sha256": packet["sha256"]})
+    if [packet["type"] for packet in packets] != [1, 4, 2]:
+        raise ExperimentError("projection wire sequence is not OPEN, KEEPALIVE, UPDATE")
+    sequence_hash = hashlib.sha256(b"".join(packet["data"] for packet in packets)).hexdigest()
+    if sequence_hash != expected_wire["sequence_sha256"] \
+            or sequence_hash != declared_sequence_sha256:
+        raise ExperimentError("projection wire sequence hash mismatch")
+    return packets
+
+
+def validate_pcap_rows(rows, binding, seed, expected_wire, declared_sequence_sha256):
     source = binding["transport"]["source_ip"]
     target = binding["transport"]["target_ip"]
-    expected_prefix = seed["prefix"].split("/")[0]
-    update = next((row for row in rows if row["ip.src"] == source and row["ip.dst"] == target
-                   and row["bgp.type"] == "2" and row["bgp.nlri_prefix"] == expected_prefix), None)
-    if update is None:
-        return {"update_confirmed": False, "error": "no speaker UPDATE with expected prefix",
-                "rows": rows}
-    stream = update["tcp.stream"]
     try:
-        speaker_open = next(row for row in rows if row["tcp.stream"] == stream
-                            and row["ip.src"] == source and row["bgp.type"] == "1")
-        dut_open = next(row for row in rows if row["tcp.stream"] == stream
-                        and row["ip.src"] == target and row["bgp.type"] == "1")
-    except StopIteration:
-        return {"update_confirmed": False, "error": "OPEN is missing on the UPDATE stream",
-                "rows": rows}
-    expected_as_path = ",".join(str(asn) for asn in seed["as_path"])
-    checks = {
-        "speaker_as_path": update["bgp.update.path_attribute.as_path_segment.as2"] == expected_as_path,
-        "speaker_next_hop": update["bgp.update.path_attribute.next_hop"] == seed["next_hop"],
-        "speaker_open_as": speaker_open["bgp.open.myas"] == str(binding["open"]["my_as"]),
-        "speaker_open_id": speaker_open["bgp.open.identifier"] == binding["open"]["bgp_identifier"],
-        "dut_open_as": dut_open["bgp.open.myas"] == str(binding["dut"]["as"]),
-        "dut_open_id": dut_open["bgp.open.identifier"] == binding["dut"]["router_id"],
-    }
-    return {"update_confirmed": all(checks.values()), "checks": checks,
-            "tcp_stream": stream, "update": update, "speaker_open": speaker_open,
-            "dut_open": dut_open, "pcap_sha256": file_sha256(path)}
+        expected = expected_wire_packets(expected_wire, declared_sequence_sha256)
+        expected_update_hash = expected[2]["sha256"]
+        messages = []
+        for row in rows:
+            for message in bgp_messages(row["tcp.payload"]):
+                messages.append(dict(message, frame=row["frame.number"], stream=row["tcp.stream"],
+                                     src=row["ip.src"], dst=row["ip.dst"]))
+        updates = [message for message in messages if message["src"] == source
+                   and message["dst"] == target and message["type"] == 2
+                   and message["sha256"] == expected_update_hash]
+        if len(updates) != 1:
+            raise ExperimentError("expected speaker UPDATE bytes were not observed exactly once")
+        update = updates[0]
+        stream = update["stream"]
+        speaker_messages = [message for message in messages if message["stream"] == stream
+                            and message["src"] == source and message["dst"] == target]
+        update_index = speaker_messages.index(update)
+        actual_sequence = speaker_messages[:update_index + 1]
+        actual_hashes = [message["sha256"] for message in actual_sequence]
+        expected_hashes = [packet["sha256"] for packet in expected]
+        sequence_satisfied = actual_hashes == expected_hashes
+        actual_sequence_hash = hashlib.sha256(b"".join(
+            message["data"] for message in actual_sequence)).hexdigest()
+        speaker_open_raw = next(message for message in messages if message["stream"] == stream
+                                and message["src"] == source and message["type"] == 1)
+        dut_open_raw = next(message for message in messages if message["stream"] == stream
+                            and message["src"] == target and message["type"] == 1)
+        speaker_open = parse_open(speaker_open_raw["data"])
+        dut_open = parse_open(dut_open_raw["data"])
+        update_route = parse_update(update["data"], any(
+            capability["code"] == 65 for capability in binding["open"]["capabilities"]))
+        checks = {
+            "speaker_sequence_bytes": sequence_satisfied,
+            "speaker_as_path": update_route["as_path"] == seed["as_path"],
+            "speaker_next_hop": update_route["next_hop"] == seed["next_hop"],
+            "speaker_nlri": update_route["prefix"] == seed["prefix"],
+            "speaker_med": update_route["med"] == seed.get("med"),
+            "speaker_aigp": update_route["aigp"] == seed.get("aigp"),
+            "speaker_open_as": speaker_open["my_as"] == binding["open"]["my_as"],
+            "speaker_open_id": speaker_open["bgp_identifier"] == binding["open"]["bgp_identifier"],
+            "dut_open_as": dut_open["my_as"] == binding["dut"]["as"],
+            "dut_open_id": dut_open["bgp_identifier"] == binding["dut"]["router_id"],
+        }
+        return {
+            "update_confirmed": all(checks.values()),
+            "checks": checks,
+            "tcp_stream": stream,
+            "update": dict(update_route, frame=update["frame"], sha256=update["sha256"]),
+            "speaker_open": dict(speaker_open, frame=speaker_open_raw["frame"]),
+            "dut_open": dict(dut_open, frame=dut_open_raw["frame"]),
+            "sequence_sha256": actual_sequence_hash,
+            "expected_sequence_sha256": expected_wire["sequence_sha256"],
+            "actual_packet_hashes": actual_hashes,
+            "expected_packet_hashes": expected_hashes,
+        }
+    except (ExperimentError, KeyError, StopIteration, ValueError) as error:
+        return {"update_confirmed": False, "error": str(error), "rows": rows}
+
+
+def validate_injection_pcap(path, binding, seed, expected_wire, declared_sequence_sha256):
+    result = validate_pcap_rows(pcap_rows(path), binding, seed, expected_wire,
+                                declared_sequence_sha256)
+    result["pcap_sha256"] = file_sha256(path)
+    return result
+
+
+def required_seed_witnesses(declared_constraints, probe_id):
+    action = {"accept": "permit", "reject": "deny"}
+    return sorted({
+        rule["direction"] + "." + action[rule["expected"]["decision"]]
+        for rule in declared_constraints["rules"]
+        if rule["probe"] == probe_id and rule["applicability"] == "APPLICABLE"
+    })
+
+
+def enforce_seed_witnesses(oracle, declared_constraints, probe_id):
+    required = required_seed_witnesses(declared_constraints, probe_id)
+    missing = sorted(set(required) - set(oracle["witnesses"]))
+    if missing:
+        oracle["coverage_missing_witnesses"] = missing
+        oracle["issues"].append({
+            "rule": "R0:COVERAGE",
+            "code": "SEED_WITNESS_MISSING",
+            "message": "probe lacks required witnesses: " + ", ".join(missing),
+        })
+        if oracle["verdict"] == "NO_VIOLATION":
+            oracle["verdict"] = "INCOMPLETE"
+    return oracle
 
 
 def baseline_issues_for_probe(before, materialized, probe_id):
@@ -168,6 +262,7 @@ def run_attempt(compiled, projection, constraints_path, frr_root, protofuzzer, o
     binding = read_json(compiled / "fuzzer-binding.json")
     projection_manifest = read_json(projection / "manifest.json")
     constraints = read_json(constraints_path)
+    declared_constraints = read_json(compiled / "constraints.json")
     output.mkdir(parents=True, exist_ok=True)
     runtime = output / "runtime"
     runtime.mkdir(parents=True, exist_ok=True)
@@ -231,13 +326,18 @@ def run_attempt(compiled, projection, constraints_path, frr_root, protofuzzer, o
             return_code, fuzzer_log = run_process(command, seed_output, environment)
             (seed_output / "fuzzer.log").write_text(fuzzer_log, encoding="utf-8")
             after = read_json(seed_output / "after" / "after.json")
-            pcap_evidence = validate_injection_pcap(injection_pcap, binding, seed)
+            expected_wire = read_json((projection / seed_manifest["resolved"]).with_name("wire.json"))
+            pcap_evidence = validate_injection_pcap(
+                injection_pcap, binding, seed, expected_wire, seed_manifest["sequence_sha256"])
             write_json(seed_output / "pcap-evidence.json", pcap_evidence)
             after["collection"]["wire"]["update_confirmed"] = pcap_evidence["update_confirmed"]
+            if "sequence_sha256" in pcap_evidence:
+                after["collection"]["wire"]["sequence_sha256"] = pcap_evidence["sequence_sha256"]
             after["evidence_refs"] = sorted(set(after["evidence_refs"] + [
                 str(injection_pcap), str(export_pcap)]))
             write_json(seed_output / "after" / "after.json", after)
             oracle = evaluate_seed(before, after, constraints, materialized, probe)
+            oracle = enforce_seed_witnesses(oracle, declared_constraints, probe)
             write_json(seed_output / "verdict.json", oracle)
             cleaned = collect_stable(materialized, runtime, "cleaned", seed_output / "cleaned", probe)
             for capture in captures:

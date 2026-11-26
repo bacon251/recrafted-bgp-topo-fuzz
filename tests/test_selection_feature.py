@@ -145,7 +145,7 @@ class SelectionOracleTests(unittest.TestCase):
                 "update_confirmed": True, "sequence_sha256": "fixture-selection-sequence",
             }
         for node in ("X", "N"):
-            peers = (T1, N) if node == "X" else (X_N,)
+            peers = (T1, N, T2) if node == "X" else (X_N,)
             result["nodes"][node] = {
                 "view_status": {"rib": "OBSERVED", "adj_in": "OBSERVED",
                                 "adj_out": "OBSERVED", "neighbors": "OBSERVED"},
@@ -226,6 +226,17 @@ class SelectionOracleTests(unittest.TestCase):
         self.assertEqual(result["verdict"], "CONSTRAINT_VIOLATION")
         self.assertTrue(any(issue["code"] == "BEST_PATH_CONSTRAINT" for issue in result["issues"]))
 
+    def test_export_cannot_create_violation_when_best_prerequisites_are_incomplete(self):
+        after = self.install(self.snapshot("P-SELECT-T2", "after"), "P-SELECT-T2",
+                             advertised=True, downstream=True)
+        after["nodes"]["X"].pop("rib_default_local_pref")
+        after["nodes"]["X"]["adj_out"]["10.0.23.2"]["203.0.113.0/25"][0]["med"] = 100
+        result = self.evaluate("P-SELECT-T2", after)
+        self.assertEqual(result["verdict"], "INCOMPLETE")
+        statuses = {rule["rule"]: rule["status"] for rule in result["rules"]}
+        self.assertEqual(statuses["R6:BEST_PATH"], "INCOMPLETE")
+        self.assertEqual(statuses["R6:EXPORT_BEST_PATH:10.0.23.2"], "NOT_APPLICABLE")
+
     def test_wrong_export_med_is_violation(self):
         after = self.install(self.snapshot("P-SELECT-T2", "after"), "P-SELECT-T2",
                              advertised=True, downstream=True)
@@ -234,6 +245,18 @@ class SelectionOracleTests(unittest.TestCase):
         self.assertEqual(result["verdict"], "CONSTRAINT_VIOLATION")
         self.assertTrue(any(issue["rule"] == "R6:EXPORT_BEST_PATH:10.0.23.2"
                             for issue in result["issues"]))
+
+    def test_candidate_session_down_is_incomplete(self):
+        after = self.install(self.snapshot("P-SELECT-T2", "after"), "P-SELECT-T2",
+                             advertised=True, downstream=True)
+        neighbor = next(neighbor for neighbor in after["nodes"]["X"]["neighbors"]
+                        if neighbor["peer"] == T2)
+        neighbor["session_state"] = "idle"
+        result = self.evaluate("P-SELECT-T2", after)
+        self.assertEqual(result["verdict"], "INCOMPLETE")
+        statuses = {rule["rule"]: rule["status"] for rule in result["rules"]}
+        self.assertEqual(statuses["R6:BEST_PATH"], "INCOMPLETE")
+        self.assertEqual(statuses["R6:EXPORT_BEST_PATH:10.0.23.2"], "NOT_APPLICABLE")
 
     def test_missing_candidate_is_incomplete(self):
         after = self.install(self.snapshot("P-SELECT-T2", "after"), "P-SELECT-T2",

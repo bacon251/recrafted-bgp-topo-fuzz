@@ -2,6 +2,7 @@ from pathlib import Path
 
 from .compiler import validate_config_manifest
 from .errors import ExperimentError
+from .frr_observer import OBSERVER_PROFILE
 from .jsonutil import read_json, semantic_sha256, write_json
 from .model import identifier, object_fields, require
 from .runner import PATCH_FILE, binary_metadata, run_group, sha256_file
@@ -10,12 +11,19 @@ SCHEMA = "bgptopofuzz.campaign/v1"
 RESULT_SCHEMA = "bgptopofuzz.campaign-result/v1"
 
 
-def group_fingerprint(materialized, binding, projection, constraints, config_manifest):
+def group_fingerprint(materialized, binding, projection, constraints, config_manifest,
+                      runtime_stack=None):
     return semantic_sha256({
         "materialized_sha256": materialized["materialized_sha256"],
         "binding_sha256": binding["binding_sha256"],
         "projection_sha256": projection["projection_sha256"],
         "configuration_files": config_manifest["files"],
+        "stack": runtime_stack or {
+            "stack": config_manifest["stack"],
+            "version": "bgpd version " + config_manifest["target_version"],
+        },
+        "open": binding["open"],
+        "observer": OBSERVER_PROFILE,
         "constraints": {
             "schema_version": constraints["schema_version"],
             "experiment_sha256": constraints["experiment_sha256"],
@@ -26,7 +34,7 @@ def group_fingerprint(materialized, binding, projection, constraints, config_man
     })
 
 
-def preflight_group(raw, context):
+def preflight_group(raw, context, runtime_stack=None):
     object_fields(raw, {"id", "compiled", "projection", "constraints"}, context,
                   {"id", "compiled", "projection", "constraints"})
     group_id = identifier(raw["id"], context + ".id")
@@ -49,7 +57,12 @@ def preflight_group(raw, context):
     bound_seeds = [seed["id"] for seed in binding["seeds"]]
     if projected_seeds != bound_seeds:
         raise ExperimentError(context + " projection and binding seed order differs")
-    fingerprint = group_fingerprint(materialized, binding, projection, constraints, config_manifest)
+    if runtime_stack is not None \
+            and runtime_stack["version"] != "bgpd version " + config_manifest["target_version"]:
+        raise ExperimentError("FRR runtime version differs from compiled target for %s: %s" % (
+            group_id, runtime_stack["version"]))
+    fingerprint = group_fingerprint(
+        materialized, binding, projection, constraints, config_manifest, runtime_stack)
     return {
         "id": group_id,
         "compiled": str(compiled),
@@ -60,11 +73,13 @@ def preflight_group(raw, context):
         "fingerprint_sha256": fingerprint,
         "stack": config_manifest["stack"],
         "target_version": config_manifest["target_version"],
+        "open": binding["open"],
+        "observer": OBSERVER_PROFILE,
         "seeds": bound_seeds,
     }
 
 
-def load_campaign(manifest_path):
+def load_campaign(manifest_path, runtime_stack=None):
     raw = read_json(manifest_path)
     object_fields(raw, {"schema_version", "name", "groups"}, "campaign",
                   {"schema_version", "name", "groups"})
@@ -76,7 +91,7 @@ def load_campaign(manifest_path):
     identifiers = set()
     fingerprints = {}
     for index, raw_group in enumerate(raw["groups"]):
-        group = preflight_group(raw_group, "campaign.groups[%d]" % index)
+        group = preflight_group(raw_group, "campaign.groups[%d]" % index, runtime_stack)
         require(group["id"] not in identifiers, "duplicate campaign group id: " + group["id"])
         identifiers.add(group["id"])
         fingerprint = group["fingerprint_sha256"]
@@ -96,12 +111,8 @@ def run_campaign(manifest_path, frr_root, protofuzzer, output, replays=2, group_
     require(type(replays) is int and replays >= 1, "replays must be at least one")
     if output.exists() and any(output.iterdir()):
         raise ExperimentError("output directory is not empty: " + str(output))
-    name, groups = load_campaign(manifest_path)
     stack = binary_metadata(frr_root)
-    for group in groups:
-        require(stack["version"] == "bgpd version " + group["target_version"],
-                "FRR runtime version differs from compiled target for %s: %s" % (
-                    group["id"], stack["version"]))
+    name, groups = load_campaign(manifest_path, stack)
     preflight = {
         "schema_version": "bgptopofuzz.campaign-preflight/v1",
         "name": name,

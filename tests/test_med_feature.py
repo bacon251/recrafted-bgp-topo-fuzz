@@ -170,6 +170,73 @@ class MedOracleTests(RouteSetOracleTests):
         self.assertEqual(result["verdict"], "CONSTRAINT_VIOLATION")
         self.assertTrue(any(issue["rule"] == "R5:DOWNSTREAM_MED:10.0.23.2" for issue in result["issues"]))
 
+    def test_downstream_import_transform_is_applied_before_rib_comparison(self):
+        from bgptopofuzz.oracle import evaluate_seed
+        constraints = copy.deepcopy(self.constraints)
+        assignment = constraints["nodes"]["N"]["peers"]["10.0.23.1"]["import"]
+        assignment["policies"] = [{"name": "DOWNSTREAM_SET", "statements": [{
+            "action": "accept", "conditions": [], "name": "10", "sequence": 10,
+            "set_clauses": ["metric 300"],
+        }]}]
+        after = self.install(self.snapshot("P-MED-ALLOW", "after"), "P-MED-ALLOW",
+                             advertised=True, downstream=True)
+        after["nodes"]["N"]["rib"]["203.0.113.0/25"][0]["med"] = 300
+        result = evaluate_seed(self.snapshot("P-MED-ALLOW", "before"), after,
+                               constraints, self.materialized, "P-MED-ALLOW")
+        self.assertEqual(result["verdict"], "NO_VIOLATION")
+        rule = next(rule for rule in result["rules"] if rule["rule"] == "R5:DOWNSTREAM_MED:10.0.23.2")
+        self.assertEqual(rule["expected"]["med"], 300)
+
+    def test_downstream_session_down_cannot_use_stale_attributes_for_finding(self):
+        after = self.install(self.snapshot("P-MED-ALLOW", "after"), "P-MED-ALLOW",
+                             advertised=True, downstream=True)
+        after["nodes"]["N"]["neighbors"][0]["session_state"] = "idle"
+        after["nodes"]["N"]["adj_in"]["10.0.23.1"]["203.0.113.0/25"][0]["med"] = 100
+        result = self.evaluate("P-MED-ALLOW", after)
+        self.assertEqual(result["verdict"], "INCOMPLETE")
+
+    def test_injection_session_down_cannot_use_stale_attributes_for_finding(self):
+        after = self.install(self.snapshot("P-MED-ALLOW", "after"), "P-MED-ALLOW",
+                             advertised=True, downstream=True)
+        after["nodes"]["X"]["neighbors"][0]["session_state"] = "idle"
+        after["nodes"]["X"]["adj_in"]["10.0.12.1"]["203.0.113.0/25"][0]["med"] = 101
+        result = self.evaluate("P-MED-ALLOW", after)
+        self.assertEqual(result["verdict"], "INCOMPLETE")
+
+    def test_ebgp_default_med_removal_requires_independent_unchanged_evidence(self):
+        from bgptopofuzz.oracle import evaluate_seed
+        for actual_med, expected_verdict in ((200, "CONSTRAINT_VIOLATION"), (None, "NO_VIOLATION")):
+            with self.subTest(actual_med=actual_med):
+                constraints = copy.deepcopy(self.constraints)
+                constraints["nodes"]["X"]["peers"]["10.0.23.2"]["attribute_unchanged_med"] = False
+                after = self.install(self.snapshot("P-MED-ALLOW", "after"), "P-MED-ALLOW",
+                                     advertised=True, downstream=True)
+                for node, table, peer in (("X", "adj_out", "10.0.23.2"),
+                                          ("N", "adj_in", "10.0.23.1"), ("N", "rib", None)):
+                    paths = after["nodes"][node][table] if peer is None else after["nodes"][node][table][peer]
+                    paths["203.0.113.0/25"][0]["med"] = actual_med
+                result = evaluate_seed(self.snapshot("P-MED-ALLOW", "before"), after,
+                                       constraints, self.materialized, "P-MED-ALLOW")
+                self.assertEqual(result["verdict"], expected_verdict)
+
+    def test_med_downstream_receive_mismatch_is_violation(self):
+        after = self.install(self.snapshot("P-MED-ALLOW", "after"), "P-MED-ALLOW",
+                             advertised=True, downstream=True)
+        after["nodes"]["N"]["adj_in"]["10.0.23.1"]["203.0.113.0/25"][0]["med"] = 100
+        result = self.evaluate("P-MED-ALLOW", after)
+        self.assertEqual(result["verdict"], "CONSTRAINT_VIOLATION")
+        self.assertTrue(any(issue["rule"] == "R5:RECEIVE_MED:10.0.23.2"
+                            for issue in result["issues"]))
+
+    def test_advertised_route_with_missing_downstream_is_incomplete(self):
+        after = self.install(self.snapshot("P-MED-ALLOW", "after"), "P-MED-ALLOW",
+                             advertised=True, downstream=False)
+        result = self.evaluate("P-MED-ALLOW", after)
+        self.assertEqual(result["verdict"], "INCOMPLETE")
+        statuses = {rule["rule"]: rule["status"] for rule in result["rules"]}
+        self.assertEqual(statuses["R5:DOWNSTREAM_IMPORT_ROUTE_SET:10.0.23.2"], "INCOMPLETE")
+        self.assertEqual(statuses["R5:DOWNSTREAM_MED:10.0.23.2"], "INCOMPLETE")
+
     def test_med_deny_in_rib_is_route_set_violation(self):
         result = self.evaluate("P-MED-DENY", self.install(
             self.snapshot("P-MED-DENY", "after"), "P-MED-DENY", rib=True))

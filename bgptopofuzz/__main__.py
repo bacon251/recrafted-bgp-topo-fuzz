@@ -115,6 +115,9 @@ def main(argv=None):
             result = evaluate_seed(read_json(args.before), read_json(args.after),
                                    read_json(args.constraints),
                                    read_json(args.compiled + "/materialized.json"), args.probe)
+            from .runner import enforce_seed_witnesses
+            result = enforce_seed_witnesses(
+                result, read_json(args.compiled + "/constraints.json"), args.probe)
             write_json(args.output, result)
             summary = {"status": result["verdict"], "output": args.output,
                        "checks": len(result["rules"]), "witnesses": result["witnesses"]}

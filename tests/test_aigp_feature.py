@@ -102,6 +102,16 @@ class AigpOracleTests(RouteSetOracleTests):
         self.assertEqual(result["verdict"], "CONSTRAINT_VIOLATION")
         self.assertTrue(any(issue["code"] == "ATTRIBUTE_UNEXPECTED_ABSENT" for issue in result["issues"]))
 
+    def test_aigp_downstream_receive_mismatch(self):
+        after = self.install(self.snapshot("P-AIGP-ALLOW", "after"), "P-AIGP-ALLOW",
+                             advertised=True, downstream=True)
+        after["nodes"]["N"]["adj_in"]["10.0.23.1"]["192.0.2.0/25"][0]["aigp"] = [
+            {"type": 1, "metric": 101}]
+        result = self.evaluate("P-AIGP-ALLOW", after)
+        self.assertEqual(result["verdict"], "CONSTRAINT_VIOLATION")
+        self.assertTrue(any(issue["rule"] == "R5:RECEIVE_AIGP:10.0.23.2"
+                            for issue in result["issues"]))
+
     def test_aigp_downstream_mismatch(self):
         after = self.install(self.snapshot("P-AIGP-ALLOW", "after"), "P-AIGP-ALLOW",
                              advertised=True, downstream=True)

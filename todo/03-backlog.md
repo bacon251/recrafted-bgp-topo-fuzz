@@ -124,9 +124,9 @@
 
 - `run-campaign` 在启动前核对 materialized/binding/projection/constraints、实际配置文件哈希和 FRR 目标版本；重复语义组、错误引用和篡改配置均拒绝执行。
 - 每组包含多个有序 Sequence，组间顺序执行并使用独立 runtime；每组完成保存进度，不启用反馈。任一 CONSTRAINT_VIOLATION 优先于其他组 INCOMPLETE。
-- 153项 unittest 通过，覆盖组去重、哈希/版本 preflight、独立输出和 finding 优先级。
-- 最终增强版 `build/t08-two-group-campaign-v2/` 真实执行基础与选路两组，每组两次重放，campaign 为 NO_VIOLATION，SHA-256=`5b194820b469d8bbed3ccbc2b3b6a2cd2f5ac9b4eeae847db30448162dcb4891`。
-- `delivery-verification.json` 核对12个 RunRecord、三阶段稳定、wire、cleanup、组内 witness 和无残留 PID；基础语义 SHA-256=`bee09547e2669b534ddbedaa200befe3f6c9d29a9c56aa13388238eb3b92707e`，选路语义 SHA-256=`807a26db4b0ebdc8d5e3a3c944228c103b6d23079366ee6deb3487bc74d5fe74`。历史结果没有拼接冒充本次执行。
+- 176项 unittest 通过，覆盖组去重、哈希/版本 preflight、独立输出、逐 probe witness、原始 wire 序列、候选/session 门控和 finding 优先级。指纹包含实际 stack、OPEN/capabilities 与 observer 配置。
+- 最终 `build/t09-acceptance-campaign-v4/` 真实执行基础、MED、AIGP、选路四组，每组两次重放，campaign 为 NO_VIOLATION，SHA-256=`bc927ba9b75116ffcbdcbfdb90678acc8e2fb8c24853460f9ff68493b7b29c95`。
+- `delivery-verification.json` 核对30个 RunRecord 的原始 wire 序列及 MED/AIGP、下游 import、R6、逐 probe witness、三阶段恢复和无残留 PID，全部 SATISFIED。基础/MED/AIGP/选路语义 SHA-256 分别为 `bee09547e2669b534ddbedaa200befe3f6c9d29a9c56aa13388238eb3b92707e`、`8a36c95d490bffd25b9d6025ecb0f2663a9a5cf54b10e68dd277c72d52fef8d9`、`82eec2eafe6967b3cf0bc643aebd4aa297468db086804ce7446c8f809a847fbf`、`807a26db4b0ebdc8d5e3a3c944228c103b6d23079366ee6deb3487bc74d5fe74`。历史结果没有拼接冒充本次执行。
 
 ## T09 最终验收与上传 — IN_PROGRESS
 
