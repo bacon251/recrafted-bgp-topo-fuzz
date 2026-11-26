@@ -107,10 +107,12 @@
 - 双轴复核发现的 wire 属性/哈希、R5 下游 import 与接收/安装、R6 前提、session 门控、export 默认 MED 转换、逐 probe witness 和 stack/observer 指纹缺口均已修复并有反例。FeatureOverlay 追加 statement/probe 是契约允许行为，不是覆盖。MED 新哈希与旧组不同仅因 observer 统一补充 `aigp: null`，路由与属性行为未变。
 - `python3 -m build` 隔离构建通过；从生成的 sdist 运行176项测试通过；仅从 wheel 安装目录完成真实 CLI compile/project-fuzzer。wheel 包含 campaign、FRR/Batfish/BGP 资产，sdist 包含 fixture_support、examples 和文档。
 
-## 当前增量
+## T09 已完成（最终验收与上传）
 
-- T09：最终文档同步、仓库清理和用户指定远程上传；已创建 root commit `d27e17a`，复核修复待提交，尚未 push。
-- 当前没有通用属性 AST、AIGP best-path 或 malformed 验收。
+- 用户指定远程 `https://github.com/bacon251/recrafted-bgp-topo-fuzz.git` 的 main 已上传并核对：root commit `d27e17a`，复核修复 commit `dbd341c`。HTTPS 凭据不可用，最终通过本机已认证的 SSH push URL 推送，未使用不安全凭据或强制推送。
+- 最终真实证据为 `build/t09-acceptance-campaign-v4/`：四组各两次重放，30个 RunRecord 全部 SATISFIED；campaign SHA-256=`bc927ba9b75116ffcbdcbfdb90678acc8e2fb8c24853460f9ff68493b7b29c95`。
+- 176项 unittest、隔离构建、sdist 测试和 wheel CLI 验证通过。双轴复核的实质问题已修复并复验；没有剩余已知阻断项。
+- 当前没有通用属性 AST、AIGP best-path 或 malformed 验收；这些是后续工作，不影响本次明确边界的交付。
 
 ## 不得误判
 

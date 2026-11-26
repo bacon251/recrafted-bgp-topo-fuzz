@@ -128,9 +128,9 @@
 - 最终 `build/t09-acceptance-campaign-v4/` 真实执行基础、MED、AIGP、选路四组，每组两次重放，campaign 为 NO_VIOLATION，SHA-256=`bc927ba9b75116ffcbdcbfdb90678acc8e2fb8c24853460f9ff68493b7b29c95`。
 - `delivery-verification.json` 核对30个 RunRecord 的原始 wire 序列及 MED/AIGP、下游 import、R6、逐 probe witness、三阶段恢复和无残留 PID，全部 SATISFIED。基础/MED/AIGP/选路语义 SHA-256 分别为 `bee09547e2669b534ddbedaa200befe3f6c9d29a9c56aa13388238eb3b92707e`、`8a36c95d490bffd25b9d6025ecb0f2663a9a5cf54b10e68dd277c72d52fef8d9`、`82eec2eafe6967b3cf0bc643aebd4aa297468db086804ce7446c8f809a847fbf`、`807a26db4b0ebdc8d5e3a3c944228c103b6d23079366ee6deb3487bc74d5fe74`。历史结果没有拼接冒充本次执行。
 
-## T09 最终验收与上传 — IN_PROGRESS
+## T09 最终验收与上传 — DONE
 
-- 标准 unit/build/template 检查全通过；真实最小闭环和正/负/INCOMPLETE 对照通过。
-- 新仓库不包含机器相关绝对路径、旧 build/log/cache 或无关 artifacts。
-- README 准确列出支持边界、外部工具版本和复现命令。
-- 在用户指定的 `https://github.com/bacon251/recrafted-bgp-topo-fuzz.git` 提交流程中上传；未验收前不以部分代码冒充最终完成。
+- 176项 unittest 全部通过；四组真实 campaign 共30个 RunRecord、两次重放和正/负/INCOMPLETE 对照通过，最终证据为 `build/t09-acceptance-campaign-v4/`。
+- `python3 -m build` 隔离构建通过；从 sdist 运行176项测试通过，wheel 独立 CLI compile/project-fuzzer 通过。源码/复现命令无机器相关绝对路径，未提交 build/log/cache。
+- README 已列出支持边界、外部工具版本、复现命令和最终证据；双轴复核的实质问题均已修复并复验。
+- 已上传 `https://github.com/bacon251/recrafted-bgp-topo-fuzz.git` 的 main：root commit `d27e17a`，复核修复 commit `dbd341c`。远程哈希已读取核对，未强制推送。
