@@ -2,7 +2,7 @@ import hashlib
 from pathlib import Path
 
 from .errors import ExperimentError
-from .frr import render_batfish, render_frr
+from .frr import FRR_VERSION, render_batfish, render_frr
 from .jsonutil import read_json, write_json
 from .model import compile_experiment, require
 
@@ -14,9 +14,14 @@ ARTIFACTS = {
 }
 
 
-def compile_path(source, output, *, frr=False, batfish=False, feature=None):
+def compile_path(source, output, *, frr=False, batfish=False, feature=None,
+                 frr_version=FRR_VERSION):
     source = Path(source)
     output = Path(output)
+    if not isinstance(frr_version, str) or not frr_version.strip():
+        raise ExperimentError("FRR target version must be a nonempty string")
+    if not (frr or batfish) and frr_version != FRR_VERSION:
+        raise ExperimentError("FRR target version requires --frr or --batfish")
     if output.exists() and any(output.iterdir()):
         raise ExperimentError("output directory is not empty: " + str(output))
     raw = read_json(source)
@@ -45,7 +50,7 @@ def compile_path(source, output, *, frr=False, batfish=False, feature=None):
             "experiment_sha256": artifacts["materialized"]["experiment_sha256"],
             "materialized_sha256": artifacts["materialized"]["materialized_sha256"],
             "stack": "frr",
-            "target_version": "10.7.1",
+            "target_version": frr_version,
             "runtime_effective_evidence": False,
             "policy_bindings": bindings,
             "files": {filename: hashlib.sha256(content.encode("utf-8")).hexdigest()

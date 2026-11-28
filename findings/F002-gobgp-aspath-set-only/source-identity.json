@@ -1,0 +1,12 @@
+{
+  "baseline_id": "F002-GOBGP-ASPATH-ONLY",
+  "head_source_root": "build/gobgp-main",
+  "head_commit": "d8432482aa237573e845a47bafcf13dc62249964",
+  "head_bgpd_sha256": "30a2b61c126934b1194a5b56aa2059241d4caad9545d37df343e2fe49b8e3942",
+  "release_commit": "53ceb78fe284018ce83a92f3039198f0a86dc823",
+  "release_bgpd_sha256": "1bb5a33e47867da16bd8b4d3c5ee581b4bbf69c195878f189e47f04f1abf7975",
+  "protocol_fuzzer_source_commit": "9d20f6d27287277434dfc0f8314f777cfe85bb91",
+  "protocol_fuzzer_sha256": "6431b709e66f1ffd7cfedd446ae41c996d75d622134a1138eec5d959de399229",
+  "relevant_tracked_source_diff": false,
+  "environment": "local rootless network namespaces; not external-live"
+}

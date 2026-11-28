@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Target ip="10.0.12.2" port="179" device_name="X-T">
+  <InitGlobals>
+    <Global key="SpeakerMyAS" value="65010" />
+    <Global key="SpeakerBGPIdentifier" value="184483850" />
+  </InitGlobals>
+</Target>

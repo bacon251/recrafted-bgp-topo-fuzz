@@ -1,0 +1,23 @@
+{
+  "evidence_root": "/home/loging/recrafted-bgp-topo-fuzz/findings/F003-gobgp-structured-zero-aspath/evidence",
+  "groups": [
+    {
+      "api": "ACCEPTED",
+      "bgpd_sha256": "30a2b61c126934b1194a5b56aa2059241d4caad9545d37df343e2fe49b8e3942",
+      "label": "original",
+      "stored_zero_segment": true,
+      "verdict": "CONSTRAINT_VIOLATION"
+    },
+    {
+      "api": "REJECTED",
+      "bgpd_sha256": "6aa7ddc28ac63cc600e12127c7de083c9df5491a0bb8d070affe3ca585f65fc8",
+      "label": "fixed",
+      "stored_zero_segment": false,
+      "verdict": "NO_VIOLATION"
+    }
+  ],
+  "native_wire_invariant": "native/original.log records parser rejection of the serialized zero-count segment",
+  "same_client": true,
+  "scope": "local-control bug-only; no remote or peer-UPDATE claim",
+  "status": "PASS"
+}

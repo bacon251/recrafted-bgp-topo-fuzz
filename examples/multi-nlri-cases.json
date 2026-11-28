@@ -1,0 +1,10 @@
+[
+  {
+    "id": "multi-prefix-policy",
+    "disposition": "valid",
+    "seed": "P-ALLOW",
+    "include_base_attributes": true,
+    "include_base_probes": true,
+    "nlri_probes": ["P-ALLOW", "P-IMPORT"]
+  }
+]

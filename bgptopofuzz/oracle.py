@@ -91,7 +91,16 @@ def check_common(snapshot, materialized, probe, after):
         wire = collection.get("wire", {})
         if wire.get("update_confirmed") is not True:
             problems.append(issue("R0", "WIRE_INPUT_MISSING", "after update has no wire confirmation"))
-        if wire.get("probe") != probe["id"] or wire.get("prefix") != probe["prefix"]:
+        if "nlri_probes" in wire:
+            prefixes = wire.get("nlri_prefixes")
+            probes = wire["nlri_probes"]
+            if not isinstance(probes, list) or not isinstance(prefixes, dict) or \
+                    not all(isinstance(item, str) for item in probes) or \
+                    len(probes) != len(set(probes)) or set(probes) != set(prefixes) or \
+                    prefixes.get(probe["id"]) != probe["prefix"]:
+                problems.append(issue("R0", "WIRE_PROBE_MISMATCH",
+                                      "multi-NLRI wire mapping differs from the seed"))
+        elif wire.get("probe") != probe["id"] or wire.get("prefix") != probe["prefix"]:
             problems.append(issue("R0", "WIRE_PROBE_MISMATCH", "wire probe/prefix differs from the seed"))
         if wire.get("operation") != "announce":
             problems.append(issue("R0", "UNSUPPORTED_OPERATION", "route-set checker requires an announce"))

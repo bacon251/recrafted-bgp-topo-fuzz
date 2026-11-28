@@ -1,0 +1,27 @@
+6afb03af2a59ac7123a2ab9fd0c43962c5365069 table: use the router ID when a reflected route has no cluster ID
+
+diff --git a/internal/pkg/table/policy.go b/internal/pkg/table/policy.go
+--- /dev/null
++++ b/internal/pkg/table/policy.go
+@@ -0,0 +2946,21 @@
++func RegexpRemoveExtCommunities(path *Path, exps []*regexp.Regexp, subtypes []bgp.ExtendedCommunityAttrSubType) {
++	comms := path.GetExtCommunities()
++	newComms := make([]bgp.ExtendedCommunityInterface, 0, len(comms))
++	for _, comm := range comms {
++		match := false
++		// match only with transitive community. see RFC7153
++		if !isTransitiveType(comm) {
++			continue
++		}
++		for idx, exp := range exps {
++			if subTypeEqual(comm, subtypes[idx]) && exp.MatchString(comm.String()) {
++				match = true
++				break
++			}
++		}
++		if !match {
++			newComms = append(newComms, comm)
++		}
++	}
++	path.SetExtCommunities(newComms, true)
++}

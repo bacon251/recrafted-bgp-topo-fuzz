@@ -1,0 +1,16 @@
+{
+  "baseline_id": "F001-GOBGP-HEAD-20261127",
+  "source_root": "build/gobgp-main",
+  "source_commit": "d8432482aa237573e845a47bafcf13dc62249964",
+  "version_output": "gobgpd version 4.11.0",
+  "bgpd_path": "build/gobgp-main-bin",
+  "bgpd_sha256": "30a2b61c126934b1194a5b56aa2059241d4caad9545d37df343e2fe49b8e3942",
+  "policy_source_sha256": "db582c8b106090a49c5612d749b6e11bf4bfa619e25515ae084f1d4f3594ddbe",
+  "path_source_sha256": "bffdd4865cb7ea039c00be15ed499355854dac41ad0779e7c5f8e6cf2c2a1725",
+  "relevant_tracked_source_diff": false,
+  "source_workspace_contains_untracked_diagnostic_tests": true,
+  "protocol_fuzzer_source_commit": "9d20f6d27287277434dfc0f8314f777cfe85bb91",
+  "protocol_fuzzer_sha256": "6431b709e66f1ffd7cfedd446ae41c996d75d622134a1138eec5d959de399229",
+  "build_flags": "not reconstructed; use the recorded ELF identity for this baseline",
+  "environment": "rootless Linux user/network namespaces; distinct node namespaces on one host"
+}

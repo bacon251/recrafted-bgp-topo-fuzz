@@ -19,6 +19,14 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
+def prefix_set_name(policy_id, statement_id):
+    return policy_id + "__" + statement_id + "__prefix"
+
+
+def as_path_set_name(policy_id, statement_id):
+    return policy_id + "__" + statement_id + "__as_path"
+
+
 def render_policies(materialized, node_id):
     actions = {"accept": "accept-route", "reject": "reject-route"}
     bindings = {direction: [] for direction in ("import", "export")}
@@ -41,38 +49,74 @@ def render_policies(materialized, node_id):
         if set(policy) != {"id", "node", "session", "direction", "default", "statements"}:
             raise ExperimentError("unsupported GoBGP policy structure " + policy["id"])
         for statement in policy["statements"]:
-            if set(statement) != {"id", "match", "action"} or set(statement["match"]) - {"prefix"}:
+            if set(statement) - {"id", "match", "action", "set"} or \
+                    set(statement["match"]) - {"prefix", "as_path"}:
                 raise ExperimentError("unsupported GoBGP policy statement " + statement["id"])
+        for statement in policy["statements"]:
             if "prefix" in statement["match"]:
                 lines.extend([
                     "", "[[defined-sets.prefix-sets]]",
-                    'prefix-set-name = "%s"' % policy["id"],
+                    'prefix-set-name = "%s"' % prefix_set_name(policy["id"], statement["id"]),
                     "[[defined-sets.prefix-sets.prefix-list]]",
                     'ip-prefix = "%s"' % statement["match"]["prefix"],
                 ])
+        for statement in policy["statements"]:
+            if "as_path" in statement["match"]:
+                lines.extend([
+                    "", "[[defined-sets.bgp-defined-sets.as-path-sets]]",
+                    'as-path-set-name = "%s"' % as_path_set_name(policy["id"], statement["id"]),
+                    'as-path-list = [%s]' % json.dumps(statement["match"]["as_path"]),
+                ])
         lines.extend(["", "[[policy-definitions]]", 'name = "%s"' % policy["id"]])
-        ordered = [(statement["id"], statement["match"], statement["action"])
-                   for statement in policy["statements"]]
-        ordered.append((policy["id"] + "__default", {}, policy["default"]))
-        for statement_id, match, action in ordered:
+        ordered = [(statement["id"], statement["match"], statement["action"],
+                    statement.get("set", {})) for statement in policy["statements"]]
+        ordered.append((policy["id"] + "__default", {}, policy["default"], {}))
+        for statement_id, match, action, set_actions in ordered:
+            if set_actions and set(set_actions) not in (
+                    {"as_path_prepend"}, {"extended_community_remove"}):
+                raise ExperimentError("unsupported GoBGP set action in " + statement_id)
             if action not in actions:
                 raise ExperimentError("unsupported GoBGP policy action " + action)
             lines.extend(["", "[[policy-definitions.statements]]", 'name = "%s"' % statement_id])
             if "prefix" in match:
                 lines.extend([
                     "[policy-definitions.statements.conditions.match-prefix-set]",
-                    'prefix-set = "%s"' % policy["id"],
+                    'prefix-set = "%s"' % prefix_set_name(policy["id"], statement_id),
+                ])
+            if "as_path" in match:
+                lines.extend([
+                    "[policy-definitions.statements.conditions.bgp-conditions.match-as-path-set]",
+                    'as-path-set = "%s"' % as_path_set_name(policy["id"], statement_id),
                 ])
             lines.extend([
                 "[policy-definitions.statements.actions]",
                 'route-disposition = "%s"' % actions[action],
             ])
+            if "as_path_prepend" in set_actions:
+                prepend = set_actions["as_path_prepend"]
+                lines.extend([
+                    "[policy-definitions.statements.actions.bgp-actions.set-as-path-prepend]",
+                    'as = "%d"' % prepend["asn"],
+                    'repeat-n = %d' % prepend["repeat"],
+                ])
+            if "extended_community_remove" in set_actions:
+                removal = set_actions["extended_community_remove"]["values"]
+                lines.extend([
+                    "[policy-definitions.statements.actions.bgp-actions.set-ext-community]",
+                    'options = "remove"',
+                    "[policy-definitions.statements.actions.bgp-actions.set-ext-community.set-ext-community-method]",
+                    'communities-list = %s' % json.dumps(removal),
+                ])
     return lines
 
 
-def render_router(materialized, node, confederation=None):
+def render_router(materialized, node, confederation=None, idle_hold_after_reset=None):
     if node["kind"] != "router":
         raise ExperimentError("refusing to render GoBGP configuration for external speaker " + node["id"])
+    if idle_hold_after_reset is not None and (
+            type(idle_hold_after_reset) not in (int, float) or
+            not 0 < idle_hold_after_reset <= 3600):
+        raise ExperimentError("GoBGP idle-hold must be a finite positive number of seconds")
     lines = [
         "[global.config]",
         "as = %d" % node["as"],
@@ -89,6 +133,7 @@ def render_router(materialized, node, confederation=None):
                 if item["id"] == materialized["injection"]["speaker"]),
         ])
     lines.extend(render_policies(materialized, node["id"]))
+    nodes = {item["id"]: item for item in materialized["topology"]["nodes"]}
     for session in router_sessions(materialized, node["id"]):
         _, remote = session_sides(session, node["id"])
         lines.extend([
@@ -110,12 +155,17 @@ def render_router(materialized, node, confederation=None):
         lines.extend([
             "",
             "[neighbors.transport.config]",
-            "passive-mode = true",
+            "passive-mode = " + json.dumps(
+                nodes[remote["node"]]["kind"] == "external_speaker" or node["id"] > remote["node"]),
         ])
+        lines.extend(["", "[neighbors.timers.config]", "connect-retry = 1"])
+        if idle_hold_after_reset is not None:
+            lines.append("idle-hold-time-after-reset = %g" % idle_hold_after_reset)
     return "\n".join(lines) + "\n"
 
 
-def write_plan(compiled, materialized, output, gobgp_binary, confederation=None):
+def write_plan(compiled, materialized, output, gobgp_binary, confederation=None,
+               idle_hold_after_reset=None):
     if confederation is not None and (
             type(confederation) is not int or not 1 <= confederation <= 4294967295):
         raise ExperimentError("confederation must be an AS identifier in 1..4294967295")
@@ -141,7 +191,8 @@ def write_plan(compiled, materialized, output, gobgp_binary, confederation=None)
     for node in materialized["topology"]["nodes"]:
         if node["kind"] != "router":
             continue
-        config = render_router(materialized, node, confederation)
+        config = render_router(materialized, node, confederation,
+                               idle_hold_after_reset=idle_hold_after_reset)
         path = configs / (node["id"] + "-gobgp.conf")
         path.write_text(config, encoding="utf-8")
         config_paths.append(path)

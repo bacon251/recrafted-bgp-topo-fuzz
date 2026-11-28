@@ -1,0 +1,47 @@
+{
+  "evidence_root": "/home/loging/recrafted-bgp-topo-fuzz/findings/F002-gobgp-aspath-set-only/evidence",
+  "groups": [
+    {
+      "actual_import": true,
+      "as_path_text": "{65010}",
+      "bgpd_sha256": "30a2b61c126934b1194a5b56aa2059241d4caad9545d37df343e2fe49b8e3942",
+      "expected_import": false,
+      "label": "head",
+      "verdict": "CONSTRAINT_VIOLATION"
+    },
+    {
+      "actual_import": true,
+      "as_path_text": "{65010}",
+      "bgpd_sha256": "1bb5a33e47867da16bd8b4d3c5ee581b4bbf69c195878f189e47f04f1abf7975",
+      "expected_import": false,
+      "label": "release",
+      "verdict": "CONSTRAINT_VIOLATION"
+    },
+    {
+      "actual_import": true,
+      "as_path_text": "{65010}",
+      "bgpd_sha256": "1bb5a33e47867da16bd8b4d3c5ee581b4bbf69c195878f189e47f04f1abf7975",
+      "expected_import": false,
+      "label": "release-repeat",
+      "verdict": "CONSTRAINT_VIOLATION"
+    },
+    {
+      "actual_import": false,
+      "as_path_text": "65010",
+      "bgpd_sha256": "1bb5a33e47867da16bd8b4d3c5ee581b4bbf69c195878f189e47f04f1abf7975",
+      "expected_import": false,
+      "label": "sequence",
+      "verdict": "NO_VIOLATION"
+    },
+    {
+      "actual_import": true,
+      "as_path_text": "65010",
+      "bgpd_sha256": "1bb5a33e47867da16bd8b4d3c5ee581b4bbf69c195878f189e47f04f1abf7975",
+      "expected_import": true,
+      "label": "allow",
+      "verdict": "NO_VIOLATION"
+    }
+  ],
+  "scope": "import-policy bypass in local namespaces; no external-live or FIB claim",
+  "status": "PASS"
+}

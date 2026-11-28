@@ -25,6 +25,20 @@ def as_path(value):
         return None
     if isinstance(value, list):
         return copy.deepcopy(value)
+    if isinstance(value, dict):
+        segments = value.get("segments")
+        if not isinstance(segments, list):
+            raise ValueError("nested AS_PATH has no segments list")
+        kinds = {"as-set": 1, "as-sequence": 2,
+                 "as-confed-sequence": 3, "as-confed-set": 4}
+        result = []
+        for segment in segments:
+            if not isinstance(segment, dict) or segment.get("type") not in kinds or \
+                    not isinstance(segment.get("list"), list) or any(
+                        type(asn) is not int for asn in segment["list"]):
+                raise ValueError("invalid nested AS_PATH segment")
+            result.append({"type": kinds[segment["type"]], "asns": list(segment["list"])})
+        return result
     if not isinstance(value, str):
         raise ValueError("unsupported AS_PATH value type")
     text = value.strip()
@@ -165,6 +179,14 @@ def merge_aigp_details(entry, materialized, runtime, node, output, errors):
             entry["view_status"]["rib"] = "UNOBSERVED"
 
 
+def path_attribute_configuration(config, peer):
+    prefix = " neighbor %s path-attribute treat-as-withdraw " % peer
+    lines = [line.rstrip() for line in config.splitlines() if line.startswith(prefix)]
+    if len(lines) > 1:
+        raise ValueError("duplicate path-attribute configuration for " + peer)
+    return sorted(int(value) for value in lines[0][len(prefix):].split()) if lines else []
+
+
 def collect_node(materialized, runtime, node, output):
     output.mkdir(parents=True, exist_ok=True)
     entry = {
@@ -190,6 +212,7 @@ def collect_node(materialized, runtime, node, output):
     try:
         raw = capture(socket_path, "show bgp ipv4 unicast json", output / "rib.json")
         entry["rib"] = route_table(raw, "rib", None)
+        entry["rib_observed_at"] = time.time()
         if any("selection" in probe for probe in materialized["injection"]["probes"]):
             default_local_pref = raw.get("defaultLocPrf")
             if type(default_local_pref) is not int:
@@ -231,7 +254,21 @@ def collect_node(materialized, runtime, node, output):
                         for path in paths:
                             path["filtered"] = None
                     errors.append(str(error))
-    merge_aigp_details(entry, materialized, runtime, node, output, errors)
+    if any(feature["type"] == "path_attribute_withdraw" for feature in materialized["features"]):
+        try:
+            config = query(socket_path, "show running-config", enable=True)
+            (output / "path-attribute-running-config.txt").write_text(config, encoding="utf-8")
+            observed = {}
+            for binding in router_bindings(materialized, node):
+                peer = binding["remote"]["ip"]
+                prefix = " neighbor %s path-attribute treat-as-withdraw " % peer
+                attributes = path_attribute_configuration(config, peer)
+                if attributes:
+                    observed[peer] = attributes
+            entry["path_attribute_config"] = observed
+        except (OSError, ValueError, RuntimeError) as error:
+            entry["path_attribute_config"] = {}
+            errors.append(str(error))
     return entry, errors
 
 
@@ -246,12 +283,16 @@ def collect_observation(materialized, runtime, phase, output, wire=None):
             continue
         entry, node_errors = collect_node(materialized, runtime, node["id"], output / node["id"])
         entry["name"] = node["id"]
+        entry["observed_at"] = time.time()
         nodes[node["id"]] = entry
         errors.extend("%s: %s" % (node["id"], error) for error in node_errors)
     for path in output.rglob("*.json"):
         evidence.append(str(path))
+    for path in output.rglob("path-attribute-running-config.txt"):
+        evidence.append(str(path))
     collection = {"status": "COMPLETE" if not errors else "INCOMPLETE",
-                  "stable": False, "phase": phase, "errors": errors}
+                  "stable": False, "phase": phase, "errors": errors,
+                  "observed_at": time.time()}
     if wire is not None:
         collection["wire"] = wire
     return {
@@ -272,7 +313,8 @@ def collect_stable(materialized, runtime, phase, output, probe, wire=None,
     for attempt in range(1, attempts + 1):
         current = collect_observation(materialized, runtime, phase,
                                       output / ("attempt-%02d" % attempt), wire)
-        if last is not None and semantic_sha256(last["nodes"]) == semantic_sha256(current["nodes"]):
+        if last is not None and semantic_sha256(canonical_nodes(last)) == \
+                semantic_sha256(canonical_nodes(current)):
             if current["collection"]["status"] == "COMPLETE" and last["collection"]["status"] == "COMPLETE":
                 current["collection"]["stable"] = True
                 current["collection"]["wire"] = wire if wire is not None else current["collection"].get("wire")
@@ -296,6 +338,8 @@ def canonical_nodes(observation, include_sessions=True):
     nodes = copy.deepcopy(observation["nodes"])
     for node in nodes.values():
         node.pop("name", None)
+        node.pop("observed_at", None)
+        node.pop("rib_observed_at", None)
         if not include_sessions:
             node["neighbors"] = []
         for table_name in ("rib", "adj_in", "adj_out"):

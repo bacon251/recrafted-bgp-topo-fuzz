@@ -1,0 +1,13 @@
+{
+  "baseline_id": "F004-FRR-AGGREGATE-RESCAN",
+  "source_commit": "9665a0db07b25dd0329bbe06483b169405cd871e",
+  "version": "bgpd version 10.9.0-dev",
+  "original_root": "build/frr-current-root",
+  "original_bgpd_sha256": "3cb25b328829fd3805b7bf7aed484e444e2fb288996a94b73c42ded20c81cb52",
+  "original_zebra_sha256": "1a73775c424a26dd297b5658f90cb02163910f31340beb885cf435a18a20c909",
+  "fixed_root": "build/frr-aggregate-community-fix-root",
+  "fixed_bgpd_sha256": "a6986f0316053e0cf8ad3ba39d1860340f7c199fd50a5b6c7ed82433420c7460",
+  "fixed_source_sha256": "d9a8fcdeedf2b7a04f810488b8176e47d550edc44198bbd4324a32719f4c3489",
+  "protocol_fuzzer_source_commit": "9d20f6d27287277434dfc0f8314f777cfe85bb91",
+  "environment": "rootless local namespaces, fixed multi-stage route announcement/rescan/withdraw replay"
+}

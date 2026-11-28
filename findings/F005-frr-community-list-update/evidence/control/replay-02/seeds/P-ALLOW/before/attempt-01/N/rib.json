@@ -1,0 +1,9 @@
+{
+ "vrfId": 0,
+ "vrfName": "default",
+ "tableVersion": 0,
+ "routerId": "10.255.0.30",
+ "defaultLocPrf": 100,
+ "localAS": 65030,
+ "routes": {  } , "totalRoutes": 0, "totalPaths": 0,"numRoutes":0
+ } 

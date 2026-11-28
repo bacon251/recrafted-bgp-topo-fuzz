@@ -1,0 +1,46 @@
+{
+  "X-import-T":{
+    "invoked":8,
+    "disabledOptimization":false,
+    "processedChange":false,
+    "rules":[
+      {
+        "sequenceNumber":10,
+        "type":"deny",
+        "invoked":0,
+        "cpuTimeMS":0,
+        "matchClauses":[
+          "ip address prefix-list PL_X-import-T_deny-P-IMPORT"
+        ],
+        "setClauses":[
+        ],
+        "action":"Exit routemap"
+      },
+      {
+        "sequenceNumber":20,
+        "type":"permit",
+        "invoked":8,
+        "cpuTimeMS":0,
+        "matchClauses":[
+          "ip address prefix-list PL_X-import-T_replace-allow"
+        ],
+        "setClauses":[
+          "comm-list-replace L replace"
+        ],
+        "action":"Exit routemap"
+      },
+      {
+        "sequenceNumber":65535,
+        "type":"permit",
+        "invoked":0,
+        "cpuTimeMS":0,
+        "matchClauses":[
+        ],
+        "setClauses":[
+        ],
+        "action":"Exit routemap"
+      }
+    ],
+    "cpuTimeMS":0
+  }
+}

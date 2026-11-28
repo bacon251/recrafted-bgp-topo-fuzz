@@ -1,0 +1,11 @@
+{
+ "vrfId": 0,
+ "vrfName": "default",
+ "tableVersion": 6,
+ "routerId": "10.255.0.20",
+ "defaultLocPrf": 100,
+ "localAS": 65020,
+ "routes": { "203.0.113.0/24": [{"valid":true,"bestpath":true,"selectionReason":"First path received","pathFrom":"external","prefix":"203.0.113.0","prefixLen":24,"network":"203.0.113.0/24","version":5,"metric":200,"weight":32768,"peerId":"(unspec)","path":"65010","origin":"IGP","nexthops":[{"ip":"0.0.0.0","hostname":"X","afi":"ipv4","used":true}]}]
+,"203.0.113.128/25": [{"valid":true,"bestpath":true,"selectionReason":"First path received","pathFrom":"external","prefix":"203.0.113.128","prefixLen":25,"network":"203.0.113.128/25","version":3,"weight":0,"peerId":"10.0.12.1","path":"65010","origin":"IGP","nexthops":[{"ip":"10.0.12.1","afi":"ipv4","used":true}]}]
+ } , "totalRoutes": 2, "totalPaths": 2,"numRoutes":2
+ } 

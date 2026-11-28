@@ -1,0 +1,24 @@
+[
+  {
+    "id": "aigp-metric-control",
+    "disposition": "valid",
+    "seed": "P-AIGP-ALLOW",
+    "include_base_attributes": true,
+    "preserve_path_attributes": [26],
+    "include_base_probes": true,
+    "raw_attributes": [
+      {"flags": 128, "type": 26, "value": "01 00 0b 00 00 00 00 00 00 00 64"}
+    ]
+  },
+  {
+    "id": "aigp-unknown-tlv",
+    "disposition": "valid",
+    "seed": "P-AIGP-ALLOW",
+    "include_base_attributes": true,
+    "preserve_path_attributes": [26],
+    "include_base_probes": true,
+    "raw_attributes": [
+      {"flags": 128, "type": 26, "value": "01 00 0b 00 00 00 00 00 00 00 64 4d 00 03"}
+    ]
+  }
+]

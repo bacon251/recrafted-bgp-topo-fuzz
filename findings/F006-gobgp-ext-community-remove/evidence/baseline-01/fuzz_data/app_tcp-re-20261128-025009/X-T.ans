@@ -1,0 +1,23 @@
+=========== ROUND 0  FILE 000-000-P-ALLOW.xml ===========
+[0;34m[DEBUG] [20261128-025009] Creating TCP socket...
+[0m[0;34m[DEBUG] [20261128-025009] Creating TCP socket OK
+[0m[0;32m[INFO] [20261128-025009] src_port=61613
+[0m[0;32m[INFO] [20261128-025009] Socket:Received 68 bytes
+[0m[0;32m[INFO] [20261128-025009] Communicator:Received a BGP message:(544)
+[0m[0;32m[INFO] [20261128-025009] Sent 29 bytes
+[0m[0;34m[DEBUG] [20261128-025009] Communicator:Received a BGP message:(544) ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff 00 44 01 04 fd fc 00 5a 0a ff 00 14 27 02 25 02 00 49 0b 09 69 63 65 6c 6f 67 69 6e 67 00 06 00 01 04 00 01 00 01 41 04 00 00 fd fc 05 06 00 01 00 01 00 02
+[0m[0;32m[INFO] [20261128-025009] Socket:Received 19 bytes
+[0m[0;32m[INFO] [20261128-025009] Communicator:Received a BGP message:(152)
+[0m[0;34m[DEBUG] [20261128-025009] Communicator:Received a BGP message:(152) ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff 00 13 04
+[0m[0;32m[INFO] [20261128-025009] Sent 19 bytes
+[0m[0;33m[WARN] [20261128-025009] findParaInReference(): can't find PacketSeries
+[0m[0;33m[WARN] [20261128-025009] findParaInReference(): can't find PacketSeries
+[0m[0;33m[WARN] [20261128-025009] findParaInReference(): can't find PacketSeries
+[0m[0;33m[WARN] [20261128-025009] findParaInReference(): can't find Para meets type
+[0m[0;33m[WARN] [20261128-025009] findParaInReference(): can't find PacketSeries
+[0m[0;33m[WARN] [20261128-025009] UpdateSizeNode:not found ref
+[0m[0;32m[INFO] [20261128-025009] Sent 64 bytes
+[0m[0;32m[INFO] [20261128-025010] sendTestCaseWrapper end
+[0m[0;33m[WARN] [20261128-025011] recv_thread did not finish within timeout, canceling...
+[0m[0;31m[ERROR] [20261128-025011] End connection file not found
+[0mCleaning up before exit...

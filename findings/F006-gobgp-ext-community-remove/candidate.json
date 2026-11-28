@@ -1,0 +1,21 @@
+{
+  "id": "F006",
+  "stack": "gobgp",
+  "source_commit": "d8432482aa237573e845a47bafcf13dc62249964",
+  "title": "An unrelated Extended Community REMOVE action drops all non-transitive ECs",
+  "work_status": "confirmed-behavior",
+  "evidence_level": "runtime-confirmed",
+  "impact_class": "policy-transformation-integrity",
+  "reachability_class": "config-gated",
+  "security_disposition": "vulnerability-candidate",
+  "lifecycle": "open",
+  "oracle_code": "ATTRIBUTE_VALUE_MISMATCH",
+  "rule": "R3:POLICY_EXTENDED_COMMUNITY_REMOVAL",
+  "independence": "Distinct from AS0 prepend, AS_PATH set matching and excluded management-plane candidates",
+  "actual": "pre-policy Adj-In has transitive RT:65010:50 and non-transitive SoO:65010:200; accepted RIB retains only RT",
+  "expected": "remove only RT:65010:100; both input ECs remain",
+  "controls": ["two no-action replays with identical input", "exact target-only removal"],
+  "verification": "verification.json",
+  "reproduction": "reproduce.sh",
+  "public_overlap": "limited exact-symbol search and local history; no complete global novelty proof"
+}

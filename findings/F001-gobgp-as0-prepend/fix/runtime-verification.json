@@ -1,0 +1,22 @@
+{
+  "as0": "POLICY_REJECTED_BEFORE_INJECTION",
+  "control": {
+    "adj_out": "not verified; raw export UPDATE is used",
+    "bgpd_sha256": "a73788d939db562ea015c6d3a7bd666f86e530a4780fca549c78c5b4d4a0544c",
+    "cleanup": "COMPLETE",
+    "exported_as_path": [
+      65020,
+      65020,
+      65010
+    ],
+    "imported_as_path": [
+      65020,
+      65010
+    ],
+    "label": "control",
+    "verdict": "NO_VIOLATION"
+  },
+  "fixed_bgpd_sha256": "a73788d939db562ea015c6d3a7bd666f86e530a4780fca549c78c5b4d4a0544c",
+  "note": "config rejection is an expected fix result, not a second finding",
+  "status": "PASS"
+}

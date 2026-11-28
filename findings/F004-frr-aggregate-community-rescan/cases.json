@@ -1,0 +1,23 @@
+[
+  {
+    "id": "aggregate-a-community",
+    "disposition": "valid",
+    "seed": "P-A",
+    "include_base_attributes": true,
+    "raw_attributes": [{"flags": 192, "type": 8, "value": "fd e8 00 01"}]
+  },
+  {
+    "id": "aggregate-b-control",
+    "disposition": "valid",
+    "seed": "P-B",
+    "include_base_attributes": true,
+    "raw_attributes": []
+  },
+  {
+    "id": "aggregate-a-replace-without-community",
+    "disposition": "valid",
+    "seed": "P-A",
+    "include_base_attributes": true,
+    "raw_attributes": []
+  }
+]

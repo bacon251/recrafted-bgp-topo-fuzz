@@ -1,0 +1,21 @@
+{
+  "ACCEPT_ALL":{
+    "invoked":0,
+    "disabledOptimization":false,
+    "processedChange":true,
+    "rules":[
+      {
+        "sequenceNumber":65535,
+        "type":"permit",
+        "invoked":0,
+        "cpuTimeMS":0,
+        "matchClauses":[
+        ],
+        "setClauses":[
+        ],
+        "action":"Exit routemap"
+      }
+    ],
+    "cpuTimeMS":0
+  }
+}

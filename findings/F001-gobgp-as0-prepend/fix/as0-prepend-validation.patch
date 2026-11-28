@@ -1,0 +1,50 @@
+--- a/internal/pkg/table/policy.go
++++ b/internal/pkg/table/policy.go
+@@ -3518,6 +3518,9 @@
+ 		if err != nil {
+ 			return nil, fmt.Errorf("AS number string invalid")
+ 		}
++		if asn == 0 {
++			return nil, fmt.Errorf("AS number 0 is reserved")
++		}
+ 		a.asn = uint32(asn)
+ 	}
+ 	return a, nil
+--- a/internal/pkg/table/zz_t11_as0_prepend_test.go
++++ b/internal/pkg/table/zz_t11_as0_prepend_test.go
+@@ -29,3 +29,35 @@
+ 		t.Fatalf("configured AS 0 prepend was accepted and produced AS_PATH %v", path.GetAsList())
+ 	}
+ }
++
++func TestT11PolicyPrependValidationBoundaries(t *testing.T) {
++	for _, action := range []oc.SetAsPathPrepend{
++		{As: "0", RepeatN: 1},
++		{As: "00", RepeatN: 1},
++		{As: "0", RepeatN: 0},
++	} {
++		result, err := NewAsPathPrependAction(action)
++		if result != nil || err == nil || err.Error() != "AS number 0 is reserved" {
++			t.Fatalf("explicit zero %q was not rejected correctly: %v, %v", action.As, result, err)
++		}
++	}
++	_, err := NewStatement(oc.Statement{Actions: oc.Actions{BgpActions: oc.BgpActions{
++		SetAsPathPrepend: oc.SetAsPathPrepend{As: "0", RepeatN: 1},
++	}}})
++	if err == nil {
++		t.Fatal("policy construction propagated an explicit zero action")
++	}
++	for _, action := range []oc.SetAsPathPrepend{
++		{As: "65020", RepeatN: 1},
++		{As: "last-as", RepeatN: 1},
++	} {
++		result, err := NewAsPathPrependAction(action)
++		if err != nil || result == nil {
++			t.Fatalf("valid prepend %q was rejected: %v", action.As, err)
++		}
++	}
++	result, err := NewAsPathPrependAction(oc.SetAsPathPrepend{})
++	if result != nil || err != nil {
++		t.Fatalf("empty repeat-zero action changed behavior: %v, %v", result, err)
++	}
++}

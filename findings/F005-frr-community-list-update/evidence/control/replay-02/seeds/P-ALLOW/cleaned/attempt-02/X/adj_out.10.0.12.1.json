@@ -1,0 +1,3 @@
+{
+"bgpTableVersion":3,"bgpLocalRouterId":"10.255.0.20","defaultLocPrf":100,"localAS":65020,"advertisedRoutes": {}
+,"totalPrefixCounter":0,"filteredPrefixCounter":0,"totalPathsCount":0}

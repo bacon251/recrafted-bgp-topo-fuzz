@@ -318,6 +318,28 @@ def parse_open(data):
     }
 
 
+def parse_ipv4_nlri(data):
+    prefixes = []
+    offset = 0
+    while offset < len(data):
+        prefix_length = data[offset]
+        require(prefix_length <= 32, "IPv4 NLRI prefix length exceeds 32")
+        size = (prefix_length + 7) // 8
+        require(offset + 1 + size <= len(data), "truncated IPv4 NLRI")
+        packed = data[offset + 1:offset + 1 + size]
+        packed += bytes(4 - len(packed))
+        prefixes.append(str(ipaddress.IPv4Network((ipaddress.IPv4Address(packed), prefix_length))))
+        offset += 1 + size
+    return prefixes
+
+
+def make_withdraw(nlri):
+    require(isinstance(nlri, (bytes, bytearray)) and nlri, "withdraw requires NLRI")
+    parse_ipv4_nlri(bytes(nlri))
+    return b"\xff" * 16 + (23 + len(nlri)).to_bytes(2, "big") + b"\x02" + \
+        len(nlri).to_bytes(2, "big") + bytes(nlri) + b"\x00\x00"
+
+
 def parse_update(data, four_octet):
     require(len(data) >= 23, "UPDATE is too short")
     withdrawn = int.from_bytes(data[19:21], "big")
@@ -366,10 +388,9 @@ def parse_update(data, four_octet):
         aigp_metric = int.from_bytes(aigp[3:11], "big")
     nlri = data[end:]
     require(nlri, "UPDATE has no NLRI")
-    prefix_length = nlri[0]
-    require(len(nlri) == 1 + (prefix_length + 7) // 8, "NLRI length differs from prefix length")
-    packed = nlri[1:] + bytes(4 - len(nlri[1:]))
-    prefix = str(ipaddress.IPv4Network((ipaddress.IPv4Address(packed), prefix_length)))
+    prefixes = parse_ipv4_nlri(nlri)
+    require(len(prefixes) == 1, "base projector expects exactly one NLRI")
+    prefix = prefixes[0]
     return {
         "attributes": [{"flags": flags, "type": attr_type, "value": value.hex(" ")}
                        for flags, attr_type, value in attributes],
@@ -381,16 +402,22 @@ def parse_update(data, four_octet):
     }
 
 
-def parse_malformed_update(data):
+def parse_malformed_update(data, allow_partial=False):
     require(len(data) >= 23, "malformed UPDATE is too short")
     withdrawn = int.from_bytes(data[19:21], "big")
-    total_attributes = int.from_bytes(data[21:23], "big")
-    require(23 + withdrawn + total_attributes <= len(data), "UPDATE lengths exceed message size")
-    offset = 23 + withdrawn
+    withdrawn_end = 21 + withdrawn
+    require(withdrawn_end + 2 <= len(data), "withdrawn routes exceed message size")
+    total_attributes = int.from_bytes(data[withdrawn_end:withdrawn_end + 2], "big")
+    offset = withdrawn_end + 2
+    require(offset + total_attributes <= len(data), "UPDATE lengths exceed message size")
     end = offset + total_attributes
     attributes = []
+    errors = []
     while offset < end:
-        require(offset + 3 <= end, "truncated path attribute")
+        if offset + 3 > end:
+            require(allow_partial, "truncated path attribute")
+            errors.append("truncated path attribute")
+            break
         flags = data[offset]
         attr_type = data[offset + 1]
         extended = bool(flags & 0x10)
@@ -398,12 +425,19 @@ def parse_malformed_update(data):
         length = int.from_bytes(data[offset + 2:offset + 2 + length_size], "big")
         value_start = offset + 2 + length_size
         value_end = value_start + length
-        require(value_end <= end, "path attribute length exceeds attribute region")
+        if value_end > end:
+            require(allow_partial, "path attribute length exceeds attribute region")
+            attributes.append({"flags": flags, "type": attr_type,
+                               "value": data[value_start:end].hex(" "), "truncated": True})
+            errors.append("path attribute length exceeds attribute region")
+            offset = end
+            break
         attributes.append({"flags": flags, "type": attr_type,
                            "value": data[value_start:value_end].hex(" ")})
         offset = value_end
-    require(offset == end, "attribute region has trailing bytes")
-    return {"attributes": attributes, "nlri_hex": data[end:].hex(" ")}
+    require(allow_partial or offset == end, "attribute region has trailing bytes")
+    return {"attributes": attributes, "withdrawn_hex": data[21:withdrawn_end].hex(" "),
+            "nlri_hex": data[end:].hex(" "), "complete": not errors, "errors": errors}
 
 
 def wire_records(sequence, binding, seed):
@@ -421,7 +455,8 @@ def wire_records(sequence, binding, seed):
             record["open"] = parse_open(data)
         elif data[18] == 2:
             if "malformed" in seed:
-                record["update"] = parse_malformed_update(data)
+                record["update"] = parse_malformed_update(
+                    data, allow_partial=seed.get("malformed", {}).get("raw_update_hex") is not None)
             else:
                 record["update"] = parse_update(data, any(
                     capability["code"] == 65 for capability in binding["open"]["capabilities"]))

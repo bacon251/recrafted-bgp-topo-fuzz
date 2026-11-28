@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from bgptopofuzz.compiler import compile_path
+from bgptopofuzz.compiler import compile_path, validate_config_manifest
 from bgptopofuzz.errors import ExperimentError
 from bgptopofuzz.jsonutil import read_json
 
@@ -59,6 +59,19 @@ class CompilerTests(unittest.TestCase):
             self.assertEqual(json.loads(compiled.stdout)["seeds"], 3)
             self.assertEqual(read_json(output / "materialized.json")["experiment_sha256"],
                              summary["experiment_sha256"])
+
+    def test_explicit_frr_version_is_bound_without_changing_topology(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "compiled"
+            artifacts = compile_path(EXAMPLE, output, frr=True, frr_version="10.9.0-dev")
+            manifest = validate_config_manifest(output, artifacts["materialized"])
+            self.assertEqual(manifest["target_version"], "10.9.0-dev")
+            baseline = compile_path(EXAMPLE, Path(temporary) / "base")
+            self.assertEqual(artifacts["materialized"]["experiment_sha256"],
+                             baseline["materialized"]["experiment_sha256"])
+        with tempfile.TemporaryDirectory() as temporary:
+            with self.assertRaises(ExperimentError):
+                compile_path(EXAMPLE, Path(temporary) / "compiled", frr_version="10.9.0-dev")
 
     def test_cli_rejects_invalid_json(self):
         with tempfile.TemporaryDirectory() as temporary:

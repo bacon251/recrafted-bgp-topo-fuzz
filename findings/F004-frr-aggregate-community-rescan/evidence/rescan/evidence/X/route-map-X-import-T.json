@@ -1,0 +1,33 @@
+{
+  "X-import-T":{
+    "invoked":0,
+    "disabledOptimization":false,
+    "processedChange":true,
+    "rules":[
+      {
+        "sequenceNumber":10,
+        "type":"deny",
+        "invoked":0,
+        "cpuTimeMS":0,
+        "matchClauses":[
+          "ip address prefix-list PL_X-import-T_deny-P-IMPORT"
+        ],
+        "setClauses":[
+        ],
+        "action":"Exit routemap"
+      },
+      {
+        "sequenceNumber":65535,
+        "type":"permit",
+        "invoked":0,
+        "cpuTimeMS":0,
+        "matchClauses":[
+        ],
+        "setClauses":[
+        ],
+        "action":"Exit routemap"
+      }
+    ],
+    "cpuTimeMS":0
+  }
+}

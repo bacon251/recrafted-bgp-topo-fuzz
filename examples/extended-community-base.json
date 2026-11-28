@@ -1,0 +1,36 @@
+{
+  "schema_version": "bgptopofuzz.experiment/v1",
+  "name": "extended-community-accept-baseline",
+  "topology": {
+    "nodes": [
+      {"id": "T", "kind": "external_speaker", "as": 65010, "router_id": "10.255.0.10"},
+      {"id": "X", "kind": "router", "as": 65020, "router_id": "10.255.0.20"},
+      {"id": "N", "kind": "router", "as": 65030, "router_id": "10.255.0.30"}
+    ],
+    "links": [
+      {"id": "T-X", "endpoints": [
+        {"node": "T", "address": "10.0.12.1/30"}, {"node": "X", "address": "10.0.12.2/30"}
+      ]},
+      {"id": "X-N", "endpoints": [
+        {"node": "X", "address": "10.0.23.1/30"}, {"node": "N", "address": "10.0.23.2/30"}
+      ]}
+    ],
+    "sessions": [
+      {"id": "T-X-v4", "link": "T-X", "left": "T", "right": "X", "address_families": ["ipv4-unicast"]},
+      {"id": "X-N-v4", "link": "X-N", "left": "X", "right": "N", "address_families": ["ipv4-unicast"]}
+    ],
+    "policies": [
+      {"id": "X-import-T", "node": "X", "session": "T-X-v4", "direction": "import",
+       "default": "reject", "statements": [
+         {"id": "accept-probe", "match": {"prefix": "203.0.113.0/24"}, "action": "accept"}
+       ]},
+      {"id": "X-export-N", "node": "X", "session": "X-N-v4", "direction": "export",
+       "default": "accept", "statements": []}
+    ]
+  },
+  "injection": {
+    "session": "T-X-v4", "speaker": "T", "dut": "X",
+    "probes": [{"id": "P-ALLOW", "prefix": "203.0.113.0/24"}]
+  },
+  "features": []
+}

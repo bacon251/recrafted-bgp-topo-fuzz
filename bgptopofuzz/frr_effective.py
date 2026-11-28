@@ -72,6 +72,8 @@ def required_directives(config):
             continue
         if line.startswith("interface ") or line.startswith("ip address "):
             continue
+        if re.fullmatch(r"frr version \S+", line):
+            continue
         if re.fullmatch(r"neighbor \S+ activate", line):
             continue
         required.add(line)
@@ -110,7 +112,17 @@ def route_map_check(policy, raw):
             if "prefix" in match else []
         if "med" in match:
             clauses.append("metric %d" % match["med"])
-        set_clauses = ["metric %d" % statement["set"]["med"]] if "set" in statement else []
+        set_clauses = []
+        for key, value in statement.get("set", {}).items():
+            if key == "med":
+                set_clauses.append("metric %d" % value)
+            elif key == "as_path_prepend":
+                set_clauses.append("as-path prepend " +
+                                   " ".join([str(value["asn"])] * value["repeat"]))
+            elif key == "community_list_replace":
+                set_clauses.append("comm-list-replace " + value["list"] + " replace")
+            else:
+                raise ValueError("unsupported FRR set action " + key)
         expected_rules.append({
             "sequenceNumber": statement_sequence(policy, statement["id"]),
             "type": "permit" if statement["action"] == "accept" else "deny",

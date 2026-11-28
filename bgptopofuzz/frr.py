@@ -70,11 +70,21 @@ def policy_lines(policy):
             match_lines.append(" match ip address prefix-list " + prefix_name)
         if "med" in match:
             match_lines.append(" match metric %d" % match["med"])
+        if "as_path" in match:
+            raise ExperimentError("FRR AS-path policy rendering is not implemented")
         action = "permit" if statement["action"] == "accept" else "deny"
         route_maps.append("route-map %s %s %d" % (policy["id"], action, sequence))
         route_maps.extend(match_lines)
-        if "set" in statement:
-            route_maps.append(" set metric %d" % statement["set"]["med"])
+        for key, value in statement.get("set", {}).items():
+            if key == "med":
+                route_maps.append(" set metric %d" % value)
+            elif key == "as_path_prepend":
+                route_maps.append(" set as-path prepend " +
+                                  " ".join([str(value["asn"])] * value["repeat"]))
+            elif key == "community_list_replace":
+                route_maps.append(" set comm-list replace " + value["list"])
+            else:
+                raise ExperimentError("unsupported FRR set action " + key)
         route_maps.append("!")
     default_action = "permit" if policy["default"] == "accept" else "deny"
     route_maps.append("route-map %s %s %d" % (policy["id"], default_action, DEFAULT_SEQUENCE))
@@ -115,6 +125,16 @@ def render_router(materialized, node):
             " neighbor %s remote-as %d" % (binding["remote"]["ip"], binding["remote"]["as"]),
             " neighbor %s update-source %s" % (binding["remote"]["ip"], binding["local"]["ip"]),
         ])
+        attributes = sorted({attribute for feature in materialized["features"]
+                             if feature["type"] == "path_attribute_withdraw" and
+                             feature["session"] == binding["session"]
+                             for attribute in feature["attributes"]})
+        if attributes:
+            if node != materialized["injection"]["dut"] or \
+                    binding["remote"]["as"] == binding["local"]["as"]:
+                raise ExperimentError("path-attribute withdrawal requires the eBGP injection session")
+            lines.append(" neighbor %s path-attribute treat-as-withdraw %s" % (
+                binding["remote"]["ip"], " ".join(str(attribute) for attribute in attributes)))
     lines.extend([" !", " address-family ipv4 unicast"])
     for binding in bindings:
         peer = binding["remote"]["ip"]
@@ -136,6 +156,15 @@ def render_router(materialized, node):
             probe["prefix"], origin_route_map_name(probe, node)))
     lines.extend([" exit-address-family", "!", "route-map %s permit %d" % (
         ACCEPT_ALL, DEFAULT_SEQUENCE), "!"])
+    referenced_lists = {statement["set"]["community_list_replace"]["list"]
+                        for policy in materialized["topology"]["policies"] if policy["node"] == node
+                        for statement in policy["statements"]
+                        if "community_list_replace" in statement.get("set", {})}
+    for community_list in materialized["topology"].get("community_lists", []):
+        if community_list["id"] in referenced_lists:
+            lines.extend("bgp community-list standard %s seq %d permit %s" % (
+                community_list["id"], (index + 1) * 5, entry)
+                         for index, entry in enumerate(community_list["entries"]))
     for policy in materialized["topology"]["policies"]:
         if policy["node"] != node:
             continue

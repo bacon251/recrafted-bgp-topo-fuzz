@@ -1,0 +1,57 @@
+{
+  "commands": [
+    {
+      "command": [
+        "../go-toolchain/go/bin/go",
+        "test",
+        "-race",
+        "./pkg/server",
+        "-run",
+        "^TestT11StructuredAddPathRejectsZeroCountASPath$",
+        "-count=1",
+        "-v"
+      ],
+      "exit_status": 0,
+      "output": "=== RUN   TestT11StructuredAddPathRejectsZeroCountASPath\n    zz_t11_zero_aspath_api_test.go:41: management API rejected the invalid AS_PATH: invalid path: invalid path attributes: AS path segment must contain at least one AS number\n--- PASS: TestT11StructuredAddPathRejectsZeroCountASPath (0.00s)\nPASS\nok  \tgithub.com/osrg/gobgp/v4/pkg/server\t1.027s\n"
+    },
+    {
+      "command": [
+        "../go-toolchain/go/bin/go",
+        "build",
+        "-o",
+        "/home/loging/recrafted-bgp-topo-fuzz/build/gobgp-api-fixed-bin",
+        "./cmd/gobgpd"
+      ],
+      "exit_status": 0,
+      "output": ""
+    },
+    {
+      "command": [
+        "../go-toolchain/go/bin/go",
+        "build",
+        "-o",
+        "/home/loging/recrafted-bgp-topo-fuzz/build/t11-gobgp-api-zero-aspath/client-fixed",
+        "./cmd/t11probe"
+      ],
+      "exit_status": 0,
+      "output": ""
+    },
+    {
+      "command": [
+        "python3",
+        "/home/loging/recrafted-bgp-topo-fuzz/build/t11-gobgp-api-zero-aspath/run_daemon.py",
+        "build/gm-compiled-20261127T080313Z",
+        "build/gm-projection-20261127T080313Z",
+        "/home/loging/recrafted-bgp-topo-fuzz/build/gobgp-api-fixed-bin",
+        "/home/loging/recrafted-bgp-topo-fuzz/build/t11-gobgp-api-zero-aspath/client-fixed",
+        "/home/loging/recrafted-bgp-topo-fuzz/build/t11-gobgp-api-zero-aspath/structured-case.json",
+        "/home/loging/recrafted-bgp-topo-fuzz/build/gm-fixed-20261127T081635Z",
+        "--source-patch",
+        "/home/loging/recrafted-bgp-topo-fuzz/build/t11-gobgp-api-zero-aspath/apiutil-zero-segment.patch"
+      ],
+      "exit_status": 0,
+      "output": "{\"exported_zero_segments\": 0, \"output\": \"/home/loging/recrafted-bgp-topo-fuzz/build/gm-fixed-20261127T081635Z\", \"rib_has_zero_segment\": false, \"status\": \"NO_VIOLATION\"}\n"
+    }
+  ],
+  "output": "/home/loging/recrafted-bgp-topo-fuzz/build/gm-fixed-20261127T081635Z"
+}

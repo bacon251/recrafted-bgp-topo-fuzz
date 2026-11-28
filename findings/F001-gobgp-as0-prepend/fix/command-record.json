@@ -1,0 +1,50 @@
+{
+  "toolchain": "build/go-toolchain/go/bin/go",
+  "go_version": "go1.25.0 linux/amd64",
+  "baseline": {
+    "cwd": "build/gobgp-main",
+    "command": ["../go-toolchain/go/bin/go", "test", "./internal/pkg/table", "-run", "^TestT11PolicyRejectsZeroASPrepend$", "-count=1"],
+    "exit_status": 1,
+    "expected_failure": "configured AS 0 prepend was accepted and produced AS_PATH [0 65010]",
+    "log": "original-native-test.log"
+  },
+  "modified": {
+    "source_copy": "build/gobgp-as0-fixed",
+    "cwd": "build/gobgp-as0-fixed",
+    "command": ["../go-toolchain/go/bin/go", "test", "./internal/pkg/table", "-run", "^(TestT11PolicyRejectsZeroASPrepend|TestT11PolicyPrependValidationBoundaries|TestPolicyAsPathPrepend|TestPolicyAsPathPrependLastAs)$", "-count=1"],
+    "exit_status": 0,
+    "log": "native-test.log"
+  },
+  "modified_artifact": "build/gobgp-as0-fixed/internal/pkg/table/policy.go",
+  "patch": "as0-prepend-validation.patch",
+  "patch_diff_expected_exit": 1,
+  "rollback": {
+    "cwd": "build/gobgp-as0-fixed",
+    "command": "patch -R -p1 < ../../findings/F001-gobgp-as0-prepend/fix/as0-prepend-validation.patch",
+    "dry_run_exit": 0,
+    "log": "rollback-check.log",
+    "dry_run_only": true
+  },
+  "runtime_fix_verified": true,
+  "fixed_bgpd_sha256": "a73788d939db562ea015c6d3a7bd666f86e530a4780fca549c78c5b4d4a0544c",
+  "fixed_build": {
+    "cwd": "build/gobgp-as0-fixed",
+    "command": ["../go-toolchain/go/bin/go", "build", "-o", "../gobgp-as0-fixed-bin", "./cmd/gobgpd"],
+    "exit_status": 0,
+    "log": "build.log"
+  },
+  "fixed_runtime": {
+    "as0": "POLICY_REJECTED_BEFORE_INJECTION",
+    "control": "NO_VIOLATION",
+    "evidence": "runtime/",
+    "verification": "verify_runtime.py",
+    "reproduction_command": ["bash", "findings/F001-gobgp-as0-prepend/reproduce.sh", "all"],
+    "reproduction_environment": {
+      "GOBGPD": "build/gobgp-as0-fixed-bin",
+      "EXPECT_CONFIG_REJECT": "1",
+      "OUT": "build/F001-fixed-package-check"
+    },
+    "reproduction_exit_status": 0,
+    "reproduction_log": "runtime-wrapper.log"
+  }
+}

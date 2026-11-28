@@ -4,7 +4,7 @@ import sys
 
 from .compiler import compile_path
 from .errors import ExperimentError
-from .jsonutil import read_json, write_json
+from .jsonutil import canonical_bytes, read_json, write_json
 from .model import compile_experiment
 
 
@@ -19,6 +19,7 @@ def parser():
     compile_.add_argument("--frr", action="store_true", help="also render FRR router configurations")
     compile_.add_argument("--batfish", action="store_true", help="also render a Batfish FRR snapshot")
     compile_.add_argument("--feature", help="append a reviewed feature overlay JSON")
+    compile_.add_argument("--frr-version", help="actual target daemon version (default: 10.7.1)")
     analyze = commands.add_parser("analyze-batfish", help="independently check a compiled Batfish snapshot")
     analyze.add_argument("compiled")
     analyze.add_argument("--output", required=True)
@@ -56,6 +57,7 @@ def parser():
     gobgp.add_argument("gobgp_binary")
     gobgp.add_argument("--gobgp-cli", required=True)
     gobgp.add_argument("--protofuzzer", required=True)
+    gobgp.add_argument("--replays", type=int, default=1)
     gobgp.add_argument("--output", required=True)
     gobgp_observe = commands.add_parser("observe-gobgp", help="collect GoBGP session and RIB evidence")
     gobgp_observe.add_argument("--gobgp-cli", required=True)
@@ -64,7 +66,26 @@ def parser():
     gobgp_observe.add_argument("--prefix", required=True)
     gobgp_observe.add_argument("--output", required=True)
     gobgp_observe.add_argument("--settle", action="store_true")
+    gobgp_observe.add_argument("--history")
     gobgp_observe.add_argument("--allow-not-established", action="store_true")
+    gobgp_observe.add_argument("--additional-prefix", action="append", default=[])
+    gobgp_observe.add_argument("--export-peer")
+    gobgp_observe.add_argument("--export-socket")
+    gobgp_cleanup = commands.add_parser("cleanup-gobgp", help="verify GoBGP session and RIB cleanup")
+    gobgp_cleanup.add_argument("--gobgp-cli", required=True)
+    gobgp_cleanup.add_argument("--socket", required=True)
+    gobgp_cleanup.add_argument("--peer", required=True)
+    gobgp_cleanup.add_argument("--prefix", required=True)
+    gobgp_cleanup.add_argument("--additional-prefix", action="append", default=[])
+    gobgp_cleanup.add_argument("--output", required=True)
+    gobgp_cleanup.add_argument("--history")
+    community_observe = commands.add_parser("observe-frr-community-update",
+                                             help="apply and observe a declared community-list update")
+    community_observe.add_argument("compiled")
+    community_observe.add_argument("runtime")
+    community_observe.add_argument("probe")
+    community_observe.add_argument("output")
+    community_observe.add_argument("--wire-json", required=True)
     observe = commands.add_parser("observe-frr", help="collect a stable FRR Observation")
     observe.add_argument("compiled")
     observe.add_argument("runtime")
@@ -102,7 +123,7 @@ def main(argv=None):
             }
         elif args.command == "compile":
             artifacts = compile_path(args.source, args.output, frr=args.frr, batfish=args.batfish,
-                                     feature=args.feature)
+                                     feature=args.feature, frr_version=args.frr_version or "10.7.1")
             summary = {
                 "status": "COMPILED",
                 "output": args.output,
@@ -160,17 +181,42 @@ def main(argv=None):
         elif args.command == "run-gobgp-case":
             from .gobgp_experiment import run_case
             record = run_case(args.compiled, args.projection, args.gobgp_binary, args.output,
-                              gobgp_cli=args.gobgp_cli, protofuzzer=args.protofuzzer)
+                              gobgp_cli=args.gobgp_cli, protofuzzer=args.protofuzzer,
+                              replays=args.replays)
             summary = {"status": record["oracle"]["verdict"], "output": args.output,
                        "case": record["case"], "stack": record["stack"]["version"]}
         elif args.command == "observe-gobgp":
             from .gobgp_experiment import observe_gobgp
             observation = observe_gobgp(args.gobgp_cli, args.socket, args.peer,
                                         args.prefix, settle=args.settle,
-                                        require_established=not args.allow_not_established)
+                                        require_established=not args.allow_not_established,
+                                        additional_prefixes=args.additional_prefix,
+                                        export_peer=args.export_peer,
+                                        export_socket=args.export_socket)
             write_json(args.output, observation)
+            if args.history:
+                from pathlib import Path
+                with Path(args.history).open("ab") as history:
+                    history.write(canonical_bytes(observation))
             summary = {"status": observation["status"], "output": args.output,
                        "stable": observation["stable"]}
+        elif args.command == "cleanup-gobgp":
+            from .gobgp_experiment import wait_cleaned
+            observation = wait_cleaned(args.gobgp_cli, args.socket, args.peer, args.prefix,
+                                       additional_prefixes=args.additional_prefix)
+            write_json(args.output, observation)
+            if args.history:
+                from pathlib import Path
+                with Path(args.history).open("ab") as history:
+                    history.write(canonical_bytes(observation))
+            summary = {"status": observation["status"], "output": args.output,
+                       "reason": observation.get("reason")}
+        elif args.command == "observe-frr-community-update":
+            from .community_update import observe_community_update
+            observation = observe_community_update(
+                args.compiled, args.runtime, args.probe, args.output, args.wire_json)
+            summary = {"status": observation["collection"]["status"],
+                       "output": args.output, "stable": observation["collection"]["stable"]}
         elif args.command == "observe-frr":
             from .frr_observer import collect_stable
             from pathlib import Path
@@ -197,7 +243,8 @@ def main(argv=None):
                        "replays": len(result["attempts"]),
                        "comparison": result["comparison"]}
         print(json.dumps(summary, sort_keys=True))
-        return 0 if summary["status"] not in ("CONFIG_MISMATCH", "INCOMPLETE") else 3
+        return 0 if summary["status"] not in (
+            "CONFIG_MISMATCH", "INCOMPLETE", "CONSTRAINT_VIOLATION") else 3
     except (ExperimentError, OSError, json.JSONDecodeError) as error:
         print("error: " + str(error), file=sys.stderr)
         return 2

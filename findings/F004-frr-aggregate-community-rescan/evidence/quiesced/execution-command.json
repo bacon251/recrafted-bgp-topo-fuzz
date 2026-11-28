@@ -1,0 +1,1 @@
+{"command":["/usr/bin/python3","build/t11-frr-aggregate-v2/scenario.py","build/t11-aggregate-compiled","build/t11-aggregate-a-projection","build/t11-aggregate-b-projection","build/frr-current-root","build/t11-frr-aggregate-quiesced-v3","--startup-settle","10"],"cwd":"/home/loging/recrafted-bgp-topo-fuzz","pid":1637948}

@@ -1,0 +1,23 @@
+[
+  {
+    "id": "aspath-set-policy",
+    "disposition": "valid",
+    "seed": "P-IMPORT",
+    "include_base_attributes": true,
+    "raw_attributes": [{"flags": 64, "type": 2, "value": "01 01 fd f2"}]
+  },
+  {
+    "id": "aspath-sequence-policy",
+    "disposition": "valid",
+    "seed": "P-IMPORT",
+    "include_base_attributes": true,
+    "raw_attributes": []
+  },
+  {
+    "id": "aspath-prefix-allow-control",
+    "disposition": "valid",
+    "seed": "P-ALLOW",
+    "include_base_attributes": true,
+    "raw_attributes": []
+  }
+]

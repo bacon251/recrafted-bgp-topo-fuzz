@@ -1,0 +1,12 @@
+{
+  "baseline_id": "F003-GOBGP-STRUCTURED-ASPATH",
+  "head_commit": "d8432482aa237573e845a47bafcf13dc62249964",
+  "original_source_root": "build/gobgp-main",
+  "original_bgpd_sha256": "30a2b61c126934b1194a5b56aa2059241d4caad9545d37df343e2fe49b8e3942",
+  "fixed_source_root": "build/gobgp-api-fixed",
+  "fixed_bgpd_sha256": "6aa7ddc28ac63cc600e12127c7de083c9df5491a0bb8d070affe3ca585f65fc8",
+  "apiutil_original_sha256": "97591d5e1734183dede3bed1a9a68b577dda6fc7a92ec7f218d922966ce865de",
+  "go_toolchain": "build/go-toolchain/go/bin/go",
+  "go_version": "go1.25.0",
+  "environment": "local management socket and isolated network namespaces; no remote trigger"
+}

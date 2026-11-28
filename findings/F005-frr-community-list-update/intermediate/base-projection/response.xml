@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<protocol name="BGP_Response">
+
+    <!-- ================= BGP Header ================= -->
+    <block name="BGP_Header" type="BGP_Header">
+        <!-- 16 bytes Marker -->
+        <field name="Marker" type="int" bitlen="128" endian="big" />
+
+        <!-- Total length -->
+        <field name="Length" type="int" bitlen="16" endian="big" />
+
+        <!-- Message Type -->
+        <!-- 1=OPEN, 2=UPDATE, 3=NOTIFICATION, 4=KEEPALIVE -->
+        <field name="Type" type="int" bitlen="8" endian="big" is_flag="true" />
+    </block>
+
+    <!-- ================= BGP OPEN ================= -->
+    <block name="BGP_OPEN" type="BGP_OPEN">
+        <field name="Version" type="int" bitlen="8" endian="big" />
+        <field name="MyAS" type="int" bitlen="16" endian="big" />
+        <field name="HoldTime" type="int" bitlen="16" endian="big" />
+        <field name="BGPIdentifier" type="int" bitlen="32" endian="big" />
+        <field name="OptParamLen" type="int" bitlen="8" endian="big" />
+        <field name="OptParams" type="string" is_global="bitlen" global_init="0" bitlen="@OptParamLen" arith="mul 8" />
+    </block>
+
+    <!-- ================= BGP NOTIFICATION ================= -->
+    <block name="BGP_NOTIFICATION" type="BGP_NOTIFICATION">
+        <field name="ErrorCode" type="int" bitlen="8" endian="big" is_flag="true" />
+        <field name="ErrorSubcode" type="int" bitlen="8" endian="big" is_flag="true" />
+        <field name="Data" type="string" is_global="bitlen" global_init="0" is_flag="true" />
+    </block>
+
+    <!-- ================= BGP UPDATE  ================= -->
+    <block name="BGP_UPDATE" type="BGP_UPDATE">
+        <field name="WithdrawnRoutesLength" type="int" bitlen="16" endian="big" />
+        <field name="WithdrawnRoutes" type="string" is_global="bitlen" global_init="0" bitlen="@WithdrawnRoutesLength" arith="mul 8" />
+        <field name="TotalPathAttributeLength" type="int" bitlen="16" endian="big" />
+        <field name="PathAttributes" type="string" is_global="bitlen" global_init="0" bitlen="@TotalPathAttributeLength" arith="mul 8" />
+        <field name="NLRI" type="string" is_global="bitlen" global_init="0" />
+    </block>
+
+    <!-- ================= BGP KEEPALIVE ================= -->
+    <block name="BGP_KEEPALIVE" type="BGP_KEEPALIVE">
+        <!-- KEEPALIVE has no body -->
+    </block>
+
+
+
+    <!-- ================= Root ================= -->
+    <root name="BGP_Response_Packet" type="BGP_Response_Packet">
+        <block name="BGP_Header" type="BGP_Header" />
+        <switch name="Type" type="int">
+            <case name="OPEN" value="1" strict="equal">
+                <block name="BGP_OPEN" type="BGP_OPEN" />
+            </case>
+            <case name="UPDATE" value="2" strict="equal">
+                <block name="BGP_UPDATE" type="BGP_UPDATE" />
+            </case>
+            <case name="NOTIFICATION" value="3" strict="equal">
+                <block name="BGP_NOTIFICATION" type="BGP_NOTIFICATION" />
+            </case>
+            <case name="KEEPALIVE" value="4" strict="equal">
+                <block name="BGP_KEEPALIVE" type="BGP_KEEPALIVE" />
+            </case>
+        </switch>
+    </root>
+
+</protocol>

@@ -81,6 +81,31 @@ class FrrRendererTests(unittest.TestCase):
         self.assertIn("route-map X-import-T permit 10", config)
         self.assertIn("route-map X-import-T deny 20", config)
 
+    def test_as_path_prepend_is_derived_from_policy_action(self):
+        changed = copy.deepcopy(self.raw)
+        policy = changed["topology"]["policies"][0]
+        policy["statements"].append({
+            "id": "prepend-allow", "match": {"prefix": "203.0.113.0/24"}, "action": "accept",
+            "set": {"as_path_prepend": {"asn": 65020, "repeat": 2}},
+        })
+        materialized = compile_experiment(changed)["materialized"]
+        config = render_frr(materialized)[0]["frr/X.conf"]
+        self.assertIn(" set as-path prepend 65020 65020\n", config)
+        policy = next(item for item in materialized["topology"]["policies"]
+                      if item["id"] == "X-import-T")
+        from bgptopofuzz.frr_effective import route_map_check
+        actual = {policy["id"]: {"rules": [
+            {"sequenceNumber": 10, "type": "deny",
+             "matchClauses": ["ip address prefix-list PL_X-import-T_deny-P-IMPORT"], "setClauses": []},
+            {"sequenceNumber": 20, "type": "permit",
+             "matchClauses": ["ip address prefix-list PL_X-import-T_prepend-allow"],
+             "setClauses": ["as-path prepend 65020 65020"]},
+            {"sequenceNumber": 65535, "type": "permit", "matchClauses": [], "setClauses": []},
+        ]}}
+        self.assertEqual(route_map_check(policy, actual)["status"], "SATISFIED")
+        actual[policy["id"]]["rules"][1]["setClauses"] = ["as-path prepend 0 0"]
+        self.assertEqual(route_map_check(policy, actual)["status"], "CONFIG_MISMATCH")
+
     def test_batfish_snapshot_has_only_router_router_layer1(self):
         runtime, _ = render_frr(self.materialized)
         snapshot = render_batfish(self.materialized, runtime)

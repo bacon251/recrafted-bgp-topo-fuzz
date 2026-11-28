@@ -1,0 +1,11 @@
+{
+  "scope": "bounded public/source-history review, not a proof of global novelty",
+  "queries": [
+    "FRR path-attribute treat-as-withdraw ORIGINATOR_ID",
+    "FRR path-attribute withdraw_attrs"
+  ],
+  "result": "No directly matching public issue was found in the reviewed results. Generic documentation and unrelated attribute handling were not counted as prior reports.",
+  "upstream_tests": "tests/topotests/bgp_path_attribute_treat_as_withdraw covers ATOMIC_AGGREGATE (6) and AGGREGATOR (7), not this ORIGINATOR_ID eBGP path.",
+  "local_history": "source/history.txt",
+  "security_boundary": "local config-gated input; no external-live or administrator-only route injection claim"
+}

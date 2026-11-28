@@ -1,0 +1,16 @@
+[
+  {
+    "id": "legacy-as4-path-zero",
+    "seed": "P-ALLOW",
+    "disposition": "valid",
+    "include_base_attributes": true,
+    "raw_attributes": [{"flags": 192, "type": 17, "value": "02 01 00 00 00 00"}]
+  },
+  {
+    "id": "legacy-as4-path-valid",
+    "seed": "P-ALLOW",
+    "disposition": "valid",
+    "include_base_attributes": true,
+    "raw_attributes": [{"flags": 192, "type": 17, "value": "02 01 00 00 fd f3"}]
+  }
+]

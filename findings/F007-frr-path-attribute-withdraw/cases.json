@@ -1,0 +1,10 @@
+[
+  {
+    "id": "originator-id-valid",
+    "seed": "P-ALLOW",
+    "disposition": "valid",
+    "include_base_attributes": true,
+    "include_base_probes": true,
+    "raw_attributes": [{"flags": 128, "type": 9, "value": "c0 00 02 09"}]
+  }
+]

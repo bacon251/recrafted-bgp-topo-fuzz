@@ -1,12 +1,38 @@
----
- src/fuzzer/fuzzer.cc | 15 ++++++++++-----
- src/tools/utils.cc   |  9 +++++++++
- 2 files changed, 24 insertions(+), 5 deletions(-)
-
 diff --git a/src/fuzzer/fuzzer.cc b/src/fuzzer/fuzzer.cc
+index bb99c3f..be93b25 100644
 --- a/src/fuzzer/fuzzer.cc
 +++ b/src/fuzzer/fuzzer.cc
-@@ -777,10 +777,12 @@ void Fuzzer::Init() {
+@@ -105,6 +105,19 @@ void ApplyBgpTopologyFeedback(const BgpTopologyResult& result,
+   }
+ }
+ 
++bool RunReplayCleanupHook() {
++  const char* command = std::getenv("BGP_TOPO_CLEANUP_CMD");
++  if (command == nullptr || command[0] == '\0') {
++    return true;
++  }
++  const int status = std::system(command);
++  if (status != 0) {
++    LOG_ERROR("Replay cleanup hook failed with status=%d\n", status);
++    return false;
++  }
++  return true;
++}
++
+ pugi::xml_node FindNamedNode(const pugi::xml_node& root,
+                              const char* tag, const char* name) {
+   for (pugi::xml_node child : root.children(tag)) {
+@@ -722,6 +735,9 @@ bool Fuzzer::Device::CommunicateWithDevice(const std::string& xml_file_path,
+   }
+   bool result = communicator.Communicate(xml_file_path, parsed_response);
+   communicator.CloseConnection();
++  if (!RunReplayCleanupHook()) {
++    result = false;
++  }
+   communicator.protocol->ProcessStatusFields(parsed_response);
+   const std::string device_log_dir =
+       global::GetLogDir() + CURRENT_LOG_DIR + "/" + device_name;
+@@ -777,11 +793,13 @@ void Fuzzer::Init() {
  
    // Capture network traffic during Init and save to test root directory.
    std::vector<pid_t> init_tcpdump_pid_list;
@@ -15,11 +41,12 @@ diff --git a/src/fuzzer/fuzzer.cc b/src/fuzzer/fuzzer.cc
      const std::string init_pcap_file =
          global::GetLogDir() + "init_" + device.device_name + ".pcap";
      init_tcpdump_pid_list.push_back(SaveTcpdump(device.config, init_pcap_file));
-+  }
    }
++  }
    usleep(SLEEP_UTIME);
  
-@@ -1059,6 +1061,10 @@ void KillTcpdump(std::vector<pid_t>& tcpdump_pid_list) {
+   // NOTE: restart SUT before starting test
+@@ -1059,6 +1077,10 @@ void KillTcpdump(std::vector<pid_t>& tcpdump_pid_list) {
  }
  
  void Fuzzer::SaveAllDeviceNetworkPackets(std::vector<pid_t>& tcpdump_pid_list) {
@@ -30,7 +57,7 @@ diff --git a/src/fuzzer/fuzzer.cc b/src/fuzzer/fuzzer.cc
    for (const auto& device : devices) {
      const std::string pkg_file_name = global::GetLogDir() + CURRENT_LOG_DIR +
                                        "/" + device.device_name + "/" +
-@@ -1714,11 +1720,6 @@ int Fuzzer::RunPoc(std::string dirname_) {
+@@ -1714,11 +1736,6 @@ int Fuzzer::RunPoc(std::string dirname_) {
          "sudo iptables -w 10 -I OUTPUT -p tcp --tcp-flags RST RST -s " +
          device.config.src_ip + " -d " + device.config.dest_ip + " --dport " +
          std::to_string(device.config.dest_port) + " -j DROP");
@@ -42,10 +69,37 @@ diff --git a/src/fuzzer/fuzzer.cc b/src/fuzzer/fuzzer.cc
    }
    //NOTE : Set dir
    for (auto& device : devices) {
+@@ -1798,14 +1815,15 @@ int Fuzzer::RunPoc(std::string dirname_) {
+             devices[i].device_name + "/" + INPUT_DIR + "/" + input_file_name;
+         ExecuteCommand("cp " + input_file_path + " " + device_input_file);
+         ParsedResponse parsed_response;
+-        devices[i].CommunicateWithDevice(device_input_file, &parsed_response);
++        const bool communicated =
++            devices[i].CommunicateWithDevice(device_input_file, &parsed_response);
+         ExecuteCommand("cp " + device_input_file + " " + input_log_file);
+         const std::string file_name = global::GetLogDir() + CURRENT_LOG_DIR +
+                                       "/" + devices[i].device_name + "/" +
+                                       RESPONSE_DIR + "/" + time_stamp + ".log";
+         // LOG_DEBUG("SaveResponsesToFile\n");
+         parsed_response.SaveResponsesToFile(file_name);
+-        exit(0);
++        exit(communicated ? 0 : 1);
+       } else {
+         pid_list.push_back(pid);
+       }
+@@ -1821,6 +1839,7 @@ int Fuzzer::RunPoc(std::string dirname_) {
+         LOG_ERROR(
+             "RunPoc child process failed: device=%s wait_status=%d\n",
+             devices[i].device_name.c_str(), status);
++        return_value = 1;
+         continue;
+       } else {
+         // LOG_DEBUG("Communicate OK:%s %d\n", devices[i].device_name.c_str(),
 diff --git a/src/tools/utils.cc b/src/tools/utils.cc
+index 9818f99..dbb4c82 100755
 --- a/src/tools/utils.cc
 +++ b/src/tools/utils.cc
-@@ -12,6 +12,7 @@
+@@ -11,6 +11,7 @@
  #include <algorithm>
  #include <cctype>
  #include <chrono>
@@ -53,7 +107,9 @@ diff --git a/src/tools/utils.cc b/src/tools/utils.cc
  #include <cstdarg>
  #include <cstdio>
  #include <cstring>
-@@ -232,4 +232,10 @@
+@@ -230,6 +231,12 @@ u64 StringToU64(const std::string& input, bool is_little_endian, size_t len) {
+ // }
+ 
  bool ExecuteCommand(const std::string& command) {
 +  if (std::getenv("PROTO_FUZZER_DISABLE_PRIVILEGED") != nullptr &&
 +      command.rfind("sudo ", 0) == 0) {

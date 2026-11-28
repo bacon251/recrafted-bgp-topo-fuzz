@@ -1,0 +1,12 @@
+--- bgpd/bgp_route.c.orig
++++ bgpd/bgp_route.c
+@@ -11006,6 +11006,9 @@
+ 	aggregate->count = 0;
+ 	aggregate->incomplete_origin_count = 0;
+ 	aggregate->egp_origin_count = 0;
++	hash_clean_and_free(&aggregate->community_hash, bgp_aggr_community_remove);
++	if (aggregate->community)
++		community_free(&aggregate->community);
+ 
+ 	/* ORIGIN attribute: If at least one route among routes that are
+ 	   aggregated has ORIGIN with the value INCOMPLETE, then the

@@ -1,0 +1,8 @@
+BGP:
+route-map: ACCEPT_ALL Invoked: 0 (0 milliseconds total) Optimization: enabled Processed Change: true
+ permit, sequence 65535 Invoked 0 (0 milliseconds total)
+  Match clauses:
+  Set clauses:
+  Call clause:
+  Action:
+    Exit routemap

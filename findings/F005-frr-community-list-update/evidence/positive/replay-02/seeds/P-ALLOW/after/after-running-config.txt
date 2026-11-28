@@ -1,0 +1,61 @@
+! loaded from 10.7.1
+frr version 10.9.0-dev
+frr defaults traditional
+!
+hostname X
+!
+route-map ACCEPT_ALL permit 65535
+exit
+!
+route-map X-import-T deny 10
+ match ip address prefix-list PL_X-import-T_deny-P-IMPORT
+exit
+!
+route-map X-import-T permit 20
+ match ip address prefix-list PL_X-import-T_replace-allow
+ set comm-list replace L
+exit
+!
+route-map X-import-T permit 65535
+exit
+!
+route-map X-export-N deny 10
+ match ip address prefix-list PL_X-export-N_deny-P-EXPORT
+exit
+!
+route-map X-export-N permit 65535
+exit
+!
+!
+!
+!
+!
+!
+router bgp 65020
+ bgp router-id 10.255.0.20
+ neighbor 10.0.12.1 remote-as 65010
+ neighbor 10.0.12.1 update-source 10.0.12.2
+ neighbor 10.0.23.2 remote-as 65030
+ neighbor 10.0.23.2 update-source 10.0.23.1
+ !
+ address-family ipv4 unicast
+  neighbor 10.0.12.1 soft-reconfiguration inbound
+  neighbor 10.0.12.1 route-map X-import-T in
+  neighbor 10.0.12.1 route-map ACCEPT_ALL out
+  neighbor 10.0.23.2 soft-reconfiguration inbound
+  neighbor 10.0.23.2 route-map ACCEPT_ALL in
+  neighbor 10.0.23.2 route-map X-export-N out
+ exit-address-family
+!
+exit
+!
+ip prefix-list PL_X-import-T_deny-P-IMPORT seq 5 permit 198.51.100.0/24
+ip prefix-list PL_X-import-T_replace-allow seq 5 permit 203.0.113.0/24
+ip prefix-list PL_X-export-N_deny-P-EXPORT seq 5 permit 192.0.2.0/24
+!
+bgp community-list standard L seq 5 permit 65000:1
+bgp community-list standard L seq 10 permit 65000:2
+!
+!
+!
+!

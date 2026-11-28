@@ -1,0 +1,16 @@
+[
+  {
+    "id": "prepend-as0",
+    "seed": "P-ALLOW",
+    "disposition": "valid",
+    "include_base_attributes": true,
+    "raw_attributes": []
+  },
+  {
+    "id": "prepend-nonzero",
+    "seed": "P-ALLOW",
+    "disposition": "valid",
+    "include_base_attributes": true,
+    "raw_attributes": []
+  }
+]

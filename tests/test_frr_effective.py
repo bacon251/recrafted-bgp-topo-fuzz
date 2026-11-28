@@ -1,5 +1,6 @@
 import json
 import unittest
+from unittest.mock import Mock, patch
 from pathlib import Path
 
 from bgptopofuzz.frr_effective import (
@@ -67,6 +68,15 @@ class FrrEffectiveTests(unittest.TestCase):
         self.assertEqual(missing_default["status"], "CONFIG_MISMATCH")
         self.assertIn("route-map X-import-T permit 65535", missing_default["missing"])
 
+    def test_version_comment_does_not_hide_missing_routing_directives(self):
+        changed = self.config.replace("frr version 10.7.1", "frr version 10.9.0-dev")
+        self.assertEqual(directive_check("X", self.config, changed)["status"], "SATISFIED")
+        changed = changed.replace("route-map X-import-T permit 65535",
+                                  "route-map X-import-T deny 65535")
+        result = directive_check("X", self.config, changed)
+        self.assertEqual(result["status"], "CONFIG_MISMATCH")
+        self.assertIn("route-map X-import-T permit 65535", result["missing"])
+
     def test_route_map_ast_checks_sequence_match_and_default(self):
         policy = self.materialized["topology"]["policies"][0]
         raw = {policy["id"]: {"rules": [
@@ -101,6 +111,17 @@ class FrrEffectiveTests(unittest.TestCase):
         connected = connection_name(path)
         self.assertFalse(connected.startswith("/"))
         self.assertLess(len(connected), 108)
+
+    def test_configuration_commands_share_one_connection(self):
+        from bgptopofuzz.vty import configure
+        client = Mock()
+        with patch("bgptopofuzz.vty.socket.socket", return_value=client), \
+                patch("bgptopofuzz.vty.execute", return_value=b"\0\0\0\0") as execute:
+            replies = configure("socket", ["configure terminal", "bgp community-list standard L permit 65000:2"])
+        self.assertEqual([call.args[1] for call in execute.call_args_list],
+                         ["enable", "configure terminal", "bgp community-list standard L permit 65000:2"])
+        self.assertTrue(all(reply["status"] == 0 for reply in replies))
+        client.close.assert_called_once_with()
 
     def test_unusable_vty_path_fails_before_connect(self):
         with self.assertRaisesRegex(RuntimeError, "AF_UNIX path limit"):

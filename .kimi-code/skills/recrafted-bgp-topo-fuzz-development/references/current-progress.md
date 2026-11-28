@@ -1,6 +1,6 @@
 # Current Progress
 
-最后更新：2026-11-27（Asia/Shanghai）
+最后更新：2026-11-28（Asia/Shanghai）
 
 ## 权威现场
 
@@ -134,3 +134,89 @@
 - 已运行 216 项 unittest、shell `bash -n`、patch reverse apply check、`git diff --check` 和 `python3 -m build --outdir build/t10-dist`。完整 FeatureCard、复现命令及边界见 `todo/07-malformed-attribute-findings.md`，backlog 为 T10。
 - `gobgp-unknown-well-known` 实际返回 `3/2` 且没有 panic，未计入五项；公开 payload 的长度描述不替代 wire 证据。
 - T10 的开发前远程基线为 `67e2c4b133d98101c0384ade049f2cb0e31b7524`；最终交付状态以 `git log` 和远程 main 的实际读取结果为准。
+
+
+## T11 进行中（当前版本结构化实验）
+
+- 当前目标已改为每栈至少三个此前未公开的新问题；T10 五项历史复现不计入。目前没有验收通过的新问题，不能声称目标完成。
+- GoBGP v4.11.0 源码 commit `53ceb78fe284018ce83a92f3039198f0a86dc823`，bgpd SHA-256=`1bb5a33e47867da16bd8b4d3c5ee581b4bbf69c195878f189e47f04f1abf7975`。FRR 当前源码 commit `9665a0db07b25dd0329bbe06483b169405cd871e`。
+- GoBGP 每次 RunPoc 断连后执行 `cleanup-gobgp`，验证 Idle 和所有 probe 的 global RIB 为空；after/cleanup 逐轮历史缺一不可通过，fuzzer 非零不会吞掉已成立的 finding。ProtocolFuzzer 补丁已与实际源码同步并通过 reverse-apply 检查。
+- `build/t11-gobgp-session-cleaned-30/`：30 次 cleaned 均完整，只有 15 个完整会话、15 次正常 Peer Down，无 panic；仍为 INCOMPLETE，不是漏洞。
+- 多 NLRI case 通过 probe ID 派生 NLRI，GoBGP expected 来自实际 policy/statement/prefix-set 读回。`build/t11-gobgp-multi-prefix/` 的实际 wire、允许/拒绝前缀的 global/Adj-In 和清理均为完整证据，结果 NO_VIOLATION；不构成新发现。
+- Codex 只读复核及本地源码核对否定普通 wire Large Community 精确容量下的直接跨前缀污染假设；AS_SEQUENCE/AS_SET/联盟段计数实现与待测契约一致，未产生 finding。
+- FRR 原生工具实际完成 829267 次 `bgp_attr_parse()`，原生测试 `failures: 0`，没有异常；只是有限负结果。当前全量 unittest 为229项通过。机器核对记录 `build/t11-multinlri/verification.json`。
+- 下一项具体工作：用同一多 NLRI case 和 FRR 独立提取约束逐路径判定，再扩展属性转换/传播；任何候选需真实 wire+daemon、合法对照、当前版本重放和公开记录查重。
+
+
+### T11 最新用户纠正与 AS_PATH 候选
+
+- 用户允许先确认候选，再将其抽象为不特判的框架实验；要求尽量使用最新版本，且构建/优化每步请 Codex 提供改进意见和串联审查。当前 GoBGP v4.11.0 是远端最高标签，FRR 本地 HEAD 与远端 HEAD 均为 `9665a0db07b25dd0329bbe06483b169405cd871e`。
+- GoBGP 原生 wire→Parse/Validate→ProcessMessage→policy 条件实验发现：`AS_SET{65010}` 通过语义校验，`GetAsString()` 为 `{65010}`，原始 `^0$` 正则不匹配，但单 ASN 快速路径返回 true；普通 SEQ{65010} 为 false/false。SEQ{0} 只是条件层正对照，真实校验拒绝 AS0，未混入可达性结论。
+- 分类：harness-confirmed / state-integrity / unproven reachability / unassessed；尚不是接受的新漏洞。证据 `build/t11-gobgp-aspath-candidate/candidate.json`、`native-test-validated.log`；下一门槛是 daemon 实际策略过滤、合法对照、当前源码公开记录查重。
+- FRR 多 NLRI 修改只有局部测试，尚未真实运行。Codex 串联审查要求先补：从实际抓包解码完整 NLRI 并直接对照 binding、拒绝未支持的异常多 NLRI disposition、wire 列表/映射键一致性；另指出 baseline/路径归因和 export 重复事件风险。真实验收前必须处理，不能仅依赖当前 Oracle 输出。
+- Codex 复核记录位于 `build/t11-frr-multinlri/codex-step-review.md` 和 `codex-aspath-candidate.md`。Go 原生测试使用 `build/go-toolchain/go/bin/go`（go1.25.0）；系统 `/usr/bin/go` 1.18.1 不适配当前模块。
+
+
+### T11 AS_PATH 运行时证据（已核验，尚待严格去重）
+
+- `examples/aspath-policy-base.json` 定义通用 `match.as_path`；renderer 为每个 statement 生成独立 AS-path set。Oracle 从 daemon assignment、statement、set 和当前 Adj-In 段结构求值，不使用 GoBGP 的扁平 AS 投影。
+- 在 v4.11.0 及当前 HEAD `d8432482aa237573e845a47bafcf13dc62249964`，合法 `AS_SET{65010}` 被 `^0$` 快速路径误匹配并绕过默认 reject 进入 global RIB。两次 release 新进程均复现；普通 SEQ 同前缀拒绝、P-ALLOW 允许对照通过，after 身份/属性稳定，清理完整。
+- 机器核验：`build/t11-gobgp-aspath-live/verification.json`；原始记录 `build/t11-gobgp-aspath-set-live-v2/`、`build/t11-gobgp-main-aspath-set/`、两个 control 目录。release bgpd SHA-256=`1bb5a33e47867da16bd8b4d3c5ee581b4bbf69c195878f189e47f04f1abf7975`，HEAD 二进制 SHA-256=`30a2b61c126934b1194a5b56aa2059241d4caad9545d37df343e2fe49b8e3942`。
+- 公开相关修复 `f22b5dd3fc1af617a93b7440cc4a6fd7ce585fd9` 只覆盖 INCLUDE 漏匹配；本次是 ONLY 将0占位误作真实 ASN，当前 HEAD 仍可复现。Codex 最终意见支持这是相关修复未覆盖的新行为，但根因关联必须保留，不能把 ONLY/ORIGIN/LEFT_MOST 硬拆成多个独立漏洞。分类仍是 runtime-confirmed、config-gated、非 external-live 的 vulnerability-candidate，不声称全球唯一或外部安全影响。
+- Codex 审查 `build/t11-gobgp-aspath-live/codex-final-review.md`。FRR ACL deny replace/exclude 虽有原生行为差异，但文档未定义转换语义，已按 INCOMPLETE 降级，见 `build/t11-frr-aspath-acl/candidate.json`。
+- 当前全量 unittest 为234项通过。多 NLRI 已补抓包 NLRI→binding 直接校验、wire 键集合一致性及异常组合拒绝；FRR 多 NLRI 真实组仍未运行，baseline 归因/export 事件归并仍是审查中边界。
+
+
+### T11 FRR 多 NLRI 与聚合作战候选
+
+- `build/t11-frr-multi-live-v2/` 已在 FRR 10.9.0-dev（bgpd SHA-256=`3cb25b328829fd3805b7bf7aed484e444e2fb288996a94b73c42ded20c81cb52`）完成两次真实重放，组合 P-ALLOW+P-IMPORT、单发对照、wire 映射、全部 witness 和 cleanup 均一致，NO_VIOLATION；机器记录 `build/t11-frr-multinlri/verification.json`。该结果不计漏洞。
+- FRR 空 AS_SEQUENCE 在 enforce-first-as 开关两侧均正确 treat-as-withdraw，正常 AS 和空路径对照正常。早期 harness 退出已用 gdb 定位到不安全的 aspath 字符串观察并修正，不能误报 daemon 缺陷。证据 `build/t11-frr-empty-aspath/`。
+- Codex 聚合审查发现当前源码静态链：route-map 更新重扫 `bgp_aggregate_route()` 会再次增加现有 contributor 的 community 引用，未先清空；之后一次撤销可能留下陈旧 community 并继续传播。原生源生测试尚未组合“route-map 修改→撤销唯一携带者”。
+- 当前分类为 static-confirmed / config-gated / unassessed，不是已接受的新漏洞。候选与唯一运行时门槛在 `build/t11-frr-aggregate/candidate.json`。AS_PATH/ecommunity/lcommunity 的同一重扫引用计数问题不得拆成多个 finding。
+- 当前标准测试仍为234项通过，日志 `build/t11-frr-multinlri/all-tests-final.log`。下一步是实际 FRR 拓扑的初始终态、route-map 生效回读、撤销 wire 和下游属性对照。
+
+### T11 FRR 聚合重扫运行时与修复对照（已核验）
+
+- 原先 static-confirmed 分类已被实际运行替代；普通撤销必然出错的早期解释被撤回。原普通组未排空启动 route-map 定时器，不能据此归因。
+- 最新正例为 `build/t11-frr-aggregate-v2-rescan-20261127T051017Z/`：注入前实际记录 AGG 在空 RIB 时已处理；显式 MED100→200 重扫后撤销唯一携带者，DUT、Adj-Out 对应的 export wire 和下游仍保留已撤销 contributor 的 community。候选为 `build/t11-frr-aggregate/candidate.json`，runtime-confirmed / config-gated，尚不声称 external-live 或全球首创。
+- 修正对照 `build/t11-frr-aggregate-quiesced-v3/`（启动处理先于注入）与 `build/t11-frr-aggregate-no-map-v3/`（无聚合 route-map）均正常删除属性。独立核验 `build/t11-frr-aggregate-v2/verification.json` 重放 export UPDATE/withdraw，三组状态一致。
+- 最小修复 `build/t11-frr-aggregate-v2/community-rescan-fix.patch` 在全量重扫入口清理 community hash 与缓存；实际 ELF bgpd SHA-256=`a6986f0316053e0cf8ad3ba39d1860340f7c199fd50a5b6c7ed82433420c7460`。同输入修复实验 `build/t11-frr-aggregate-fixed-elf-20261127T054740Z/` 为 NO_VIOLATION，原始/修复二进制身份分别核验，见 `fix-verification.json`。Codex 对 C 所有权、空指针和调用范围审查见 `codex-patch-review.md`；一次更广泛的审查因内容过滤失败，不作为验收。
+- 公共检索精确函数名无 issue 结果；宽泛搜索出现的无关路由问题不能证明或否定同机制。GitHub API rate limit 和一次 TLS fetch 失败已保留，尚未完成充分历史/PR 查重，不能写成“从未发现”已被证明。
+- 工具侧修复：合法 withdraw 的属性长度现在从 withdrawn 区域末尾读取；`include_base_attributes` 只保留 seed 基础属性并始终替换同类型自定义字段。新增合法/截断 withdraw 与自定义属性删除测试；全量 238 项 unittest 通过，`git diff --check` 通过。工具错误均不计协议漏洞。
+- 同前缀 replacement 实验正在独立验证，不能和上述 route-map 重扫混为一个机制。诊断副本仍未合入主 runner，不得当作第二套长期框架。
+
+### T11 最新独立实验与通用属性 Oracle
+
+- `build/ag-rep-v3-062529/`：FRR 同前缀去除 community 的 replacement 在无 route-map、无重扫条件下为 NO_VIOLATION；独立重放 export wire 后 contributor、aggregate、Adj-Out 与下游均一致，无新缺陷。
+- `build/ai-v3-run-control-20261127T070716Z/` 与 `ai-v3-run-unknown-20261127T070716Z/`：当前 FRR 的合法 AIGP 对照两次组重放均 NO_VIOLATION；未知 TLV 的 input 含 metric+未知字段，export 仅含 metric。`build/t11-frr-aigp/verification.json` 直接证实属性差异，但原生 `bgp_aigp_tlvs` topotest 已明确期待该行为，故不计“从未发现的新漏洞”。
+- 主包新增 `attributes.py`，runner 对合法 case 的 `preserve_path_attributes` 做通用 wire 保持检查，不使用特定属性或漏洞 ID 特判；合法 case 进入普通 Oracle，Partial 仅在显式声明时允许变化。比较限定于已验证的当前输入、after 时间范围和同一 export session，跨 TCP 段重组、重传去重、缺证据与多状态歧义均有反例。
+- 最终 `build/ai-attributed-control-20261127T073416Z/` 为 NO_VIOLATION，`ai-attributed-unknown-20261127T073416Z/` 为 CONSTRAINT_VIOLATION，双轮语义一致；主仓库 241 项 unittest 通过，见 `build/t11-current-tests-attributed.log`。这证明规则能发现差异，不把已有行为记成新漏洞。
+- GoBGP 当前版本的多 literal community ALL 正常；前导零因未定义规范化契约关闭；零长度 AS_SEQUENCE 被真实 wire parser 拒绝。这些均不计新发现。近期历史已读取，独立候选审查记录为 `build/t11-gobgp-independent-candidates.md`。
+
+### T11 F001 单漏洞复现包（2026-11-27，待用户验证）
+
+- GoBGP HEAD `d8432482aa237573e845a47bafcf13dc62249964`，bgpd SHA-256=`30a2b61c126934b1194a5b56aa2059241d4caad9545d37df343e2fe49b8e3942`。显式 prepend AS0 的合法输入 `[65010]` 在 DUT RIB 成为 `[0,65010]`，实际出口为 `[65020,0,65010]`；下游日志 `AS_PATH contains AS 0` 并 treat-as-withdraw。合法非零对照为 `[65020,65010]`→`[65020,65020,65010]`，NO_VIOLATION。分类为 runtime-confirmed / config-gated / state-integrity，未声明 external-live 或全球首创。
+- `findings/F001-gobgp-as0-prepend/` 保存统一拓扑、实际配置、ProtocolFuzzer 模板、物化/投影中间文件、原始 pcap、RIB/日志和独立核验。`reproduce.sh all` 在 `build/F001-package-check-v5/` 实际运行通过：AS0 exit3 与 control exit0 均符合预期，最终 verification PASS；冻结证据核验亦 PASS。
+- 该组 R3 通用 Oracle 不按 case ID 特判；AS0 的 proto3 回读省略明确标为 unobserved，Adj-Out 查询失败不冒充已验证。已完成原生最小修复对照：源码副本 `build/gobgp-as0-fixed` 在动作构造入口拒绝 AS0，四个相关原生测试通过；patch、原始失败、测试命令和 rollback dry-run 在 F001 `fix/`。修复版 bgpd SHA-256=`a73788d939db562ea015c6d3a7bd666f86e530a4780fca549c78c5b4d4a0544c` 已实际运行：AS0 配置在注入前被拒绝并保留 INCOMPLETE，合法非零对照 NO_VIOLATION；证据 `findings/F001-gobgp-as0-prepend/fix/runtime/`。修复复现入口 `EXPECT_CONFIG_REJECT=1 GOBGPD=build/gobgp-as0-fixed-bin ... reproduce.sh all` 已在 `build/F001-fixed-package-check/` 实际通过。已完成包内 `novelty-review.json` 所限定的公开查重，未发现直接匹配但不声称完整历史证明。用户人工复验尚未完成；266 项 unittest 通过，见包内 `evidence/tests.log`。
+
+### T11 GoBGP F002/F003 复现包
+
+- `findings/F002-gobgp-aspath-set-only/`：当前 HEAD 与 release 的 AS_SET{65010} 在 `^0$` 默认拒绝 policy 下进入 global RIB；普通 SEQ 拒绝、允许前缀通过，release/HEAD 正例不是不同漏洞。一键复现和原始 pcap 独立核验均在 `build/F002-package-check/` 通过。公开 INCLUDE 修复 f22b5dd 与 ONLY 占位误匹配边界已明确，不声称全球首创。
+- `findings/F003-gobgp-structured-zero-aspath/` 仅保留历史记录。用户明确排除本地 gRPC 管理权限输入，不计入漏洞目标；主包管理面入口已移除，旧复现脚本只对应历史快照。F001/F002 的 GoBGP master `d8432482aa237573e845a47bafcf13dc62249964` 经远端核验未变化，当前运行时证据仍对应该 commit。
+- `findings/README.md` 为索引。F001 不再重跑，FRR 新机制和总数量目标仍在进行。
+
+### FRR F004/F005 与后续筛选（2026-11-28）
+
+- FRR AS0 prepend 实验没有生效 route-map set，按 CONFIG_MISMATCH 停止，不是漏洞。合法非零 prepend 在 `build/frr-prepend-control-group-final/` 标准双 replay 为 NO_VIOLATION，主包已支持由有效 setClauses 驱动的 AS_PATH 转换/传播判定。
+- `findings/F004-frr-aggregate-community-rescan/` 保存 route-map 重扫→撤销唯一 community contributor 后 DUT/export/下游残留；原始/时序/无 map/修复证据与包内复现 `build/F004-package-check/` 均通过。该包是固定多阶段场景重放，不声称反馈引导。
+- `findings/F005-frr-community-list-update/`：普通 peer `set comm-list replace L` 的 list 增加后，DUT/Adj-Out/wire/下游仍保留旧值；显式 route-map set 事件对照恢复。主包统一配置、VTY 单连接更新、ProtocolFuzzer 投影、逐前缀/邻居 detail 和双 replay 闭环；`build/F005-package-check-v2/` 通过。R9 已记录于 `todo/02-oracle-contract.md`。
+- 第三个独立 FRR 机制仍在筛选；F005 的缺失依赖尚无修复版运行时对照，不能拆分 add/delete/replace 或其他 list 类型凑数。
+
+
+### T11 最新 master 复验与 F006（2026-11-28）
+
+- 新构建 FRR master `8444060ab1c69bd9627b2a665a704c41b1e60d27`，bgpd SHA-256=`e69b83c991f8f9887f244e928828cb4f09c3c450c692d27fd10b3c0791f11a70`。构建阻塞是本地 autotools、安装布局和 Python/zlib 链接，不是协议 finding。F004/F005 均已在该二进制复验，对照正常，证据分别为 `build/F004-latest-master/verification.json`、`build/F005-latest-master-v2/verification.json`。
+- GoBGP 新增 F006：合法 UPDATE 含 transitive RT 与 non-transitive SoO，无关的 `set-ext-community remove` 只指定另一 RT，却在 import 后删除 SoO。两次独立单 replay、两次无动作相同输入及仅目标 RT 对照完整；`findings/F006-gobgp-ext-community-remove/verification.json` 与 `build/F006-package-check/verification.json` 均 PASS。不是 gRPC 路由注入，不声称 external-live。
+- FRR AS4_PATH AS0 的当前 master 触发已有公开记录 `issues/23576`、`issues/8941`，不计新漏洞；早期 Oracle 扁平 AS_PATH/segment 不匹配是工具问题。新式 peer 的实际路由正常保留。
+- 最新通用规则覆盖 EC remove、AS4_PATH disposition 和邻居级 path-attribute withdraw。FRR F007 已在同一 master 完成双 replay 正例、相同输入无配置双 replay、独立策略/配置/wire/RIB 核验；`findings/F007-frr-path-attribute-withdraw/verification.json` 与 `build/F007-package-check-v3/verification.json` 均 PASS。每栈现有三个独立 runtime-confirmed 候选，均为本地 config-gated，不声称 external-live。
+- 当前全量 unittest 为295项通过，日志 `build/t11-path-attribute-tests-v4.log`；先前版本和失败实验不得拼接成新版本的验收。

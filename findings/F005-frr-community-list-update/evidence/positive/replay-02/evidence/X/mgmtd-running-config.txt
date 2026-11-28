@@ -1,0 +1,11 @@
+! loaded from 10.7.1
+frr version 10.9.0-dev
+frr defaults traditional
+!
+hostname iceloging
+!
+!
+!
+!
+!
+!

@@ -24,6 +24,25 @@ def execute(client, command):
     return response
 
 
+def configure(socket_path, commands):
+    client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    client.settimeout(10)
+    client.connect(connection_name(socket_path))
+    replies = []
+    try:
+        for command in ["enable", *commands]:
+            response = execute(client, command)
+            status = response[-1]
+            replies.append({"command": command, "status": status,
+                            "response": response[:-4].decode("utf-8", "replace")})
+            if status > 1:
+                raise RuntimeError("FRR VTY configuration failed: " + command + ": " +
+                                   replies[-1]["response"])
+    finally:
+        client.close()
+    return replies
+
+
 def query(socket_path, command, timeout=10, enable=False):
     client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     client.settimeout(timeout)

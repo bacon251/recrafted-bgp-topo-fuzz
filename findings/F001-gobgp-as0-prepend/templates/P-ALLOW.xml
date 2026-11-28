@@ -1,0 +1,77 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Sequence>
+  <Packet type="BGP_Packet" name="BGP_OPEN_Classic_Catalog" delay_pkt="0" timeout="5000" delay="100">
+    <Block type="BGP_Header" name="BGP_OPEN_Classic_Catalog_Header">
+      <Data type="Marker" name="BGP_OPEN_Classic_Catalog_Marker" value="ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff" bitlen="128" />
+      <Size type="Length" name="BGP_OPEN_Classic_Catalog_Length" value="00 1d" bitlen="16" />
+    </Block>
+    <Block type="BGP_Message" name="BGP_OPEN_Classic_Catalog_Message">
+      <Data type="Type" name="BGP_OPEN_Classic_Catalog_Type" value="01" bitlen="8" />
+      <Data type="Version" name="OPEN_Classic_Version" value="04" bitlen="8" />
+      <Data type="MyAS" name="OPEN_Classic_MyAS" value="fd f2" bitlen="16" />
+      <Data type="HoldTime" name="OPEN_Classic_HoldTime" value="00 5a" bitlen="16" />
+      <Data type="BGPIdentifier" name="OPEN_Classic_BGPIdentifier" value="0a ff 00 0a" bitlen="32" />
+      <Size type="OptParamLen" name="OPEN_Classic_OptParamLen" value="00" bitlen="8" />
+      <Block type="OptionalParameters" name="OPEN_Classic_OptionalParameters">
+        </Block>
+    </Block>
+  </Packet>
+  <Packet type="BGP_Packet" name="BGP_KEEPALIVE" delay_pkt="0" timeout="5000" delay="100">
+    <Block type="BGP_Header" name="BGP_KEEPALIVE_Header">
+      <Data type="Marker" name="BGP_KEEPALIVE_Marker" value="ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff" bitlen="128" />
+      <Size type="Length" name="BGP_KEEPALIVE_Length" value="00 13" bitlen="16" />
+    </Block>
+    <Block type="BGP_Message" name="BGP_KEEPALIVE_Message">
+      <Data type="Type" name="BGP_KEEPALIVE_Type" value="04" bitlen="8" />
+    </Block>
+  </Packet>
+  <Packet type="BGP_Packet" name="BGP_UPDATE_Full_Catalog" delay_pkt="0" timeout="5000" delay="1000">
+    <Block type="BGP_Header" name="BGP_UPDATE_Full_Catalog_Header">
+      <Data type="Marker" name="BGP_UPDATE_Full_Catalog_Marker" value="ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff" bitlen="128" />
+      <Size type="Length" name="BGP_UPDATE_Full_Catalog_Length" value="00 2d" bitlen="16" />
+    </Block>
+    <Block type="BGP_Message" name="BGP_UPDATE_Full_Catalog_Message">
+      <Data type="Type" name="BGP_UPDATE_Full_Catalog_Type" value="02" bitlen="8" />
+      <Size type="WithdrawnRoutesLength" name="UPDATE_WithdrawnRoutesLength" value="00 00" bitlen="16" />
+      <Block type="WithdrawnRoutes" name="UPDATE_WithdrawnRoutes">
+        </Block>
+      <Size type="TotalPathAttributeLength" name="UPDATE_TotalPathAttributeLength" value="00 12" bitlen="16" />
+      <Block type="PathAttributes" name="UPDATE_PathAttribute_Catalog">
+        <Block type="PathAttribute" name="UPDATE_PathAttribute_001_ORIGIN">
+          <Data type="AttrFlags" name="UPDATE_PathAttribute_001_ORIGIN_Flags" value="40" bitlen="8" />
+          <Data type="AttrType" name="UPDATE_PathAttribute_001_ORIGIN_Type" value="01" bitlen="8" />
+          <Size type="AttrLength" name="UPDATE_PathAttribute_001_ORIGIN_Length" value="01" bitlen="8" />
+          <Block type="PathAttributeBody" name="UPDATE_PathAttribute_001_ORIGIN_Body">
+            <Data type="Origin" name="UPDATE_PathAttribute_001_ORIGIN_Origin" value="00" bitlen="8" />
+          </Block>
+        </Block>
+        <Block type="PathAttribute" name="UPDATE_PathAttribute_002_AS_PATH_ShortLength">
+          <Data type="AttrFlags" name="UPDATE_PathAttribute_002_AS_PATH_ShortLength_Flags" value="40" bitlen="8" />
+          <Data type="AttrType" name="UPDATE_PathAttribute_002_AS_PATH_ShortLength_Type" value="02" bitlen="8" />
+          <Size type="AttrLength" name="UPDATE_PathAttribute_002_AS_PATH_ShortLength_Length" value="04" bitlen="8" />
+          <Block type="PathAttributeBody" name="UPDATE_PathAttribute_002_AS_PATH_ShortLength_Body">
+            <Block type="ASPathSegment" name="UPDATE_PathAttribute_002_AS_PATH_ShortLength_AS_SEQUENCE_AS2">
+              <Data type="SegmentType" name="UPDATE_PathAttribute_002_AS_PATH_ShortLength_AS_SEQUENCE_AS2_Type" value="02" bitlen="8" />
+              <Data type="SegmentLength" name="UPDATE_PathAttribute_002_AS_PATH_ShortLength_AS_SEQUENCE_AS2_Length" value="01" bitlen="8" />
+              <Data type="ASNumber" name="UPDATE_PathAttribute_002_AS_PATH_ShortLength_AS_SEQUENCE_AS2_AS" value="fd f2" bitlen="16" />
+            </Block>
+          </Block>
+        </Block>
+        <Block type="PathAttribute" name="UPDATE_PathAttribute_003_NEXT_HOP">
+          <Data type="AttrFlags" name="UPDATE_PathAttribute_003_NEXT_HOP_Flags" value="40" bitlen="8" />
+          <Data type="AttrType" name="UPDATE_PathAttribute_003_NEXT_HOP_Type" value="03" bitlen="8" />
+          <Size type="AttrLength" name="UPDATE_PathAttribute_003_NEXT_HOP_Length" value="04" bitlen="8" />
+          <Block type="PathAttributeBody" name="UPDATE_PathAttribute_003_NEXT_HOP_Body">
+            <Data type="NextHop" name="UPDATE_PathAttribute_003_NEXT_HOP_NextHop" value="0a 00 0c 01" bitlen="32" />
+          </Block>
+        </Block>
+      </Block>
+      <Block type="AdvertisedNLRI" name="UPDATE_Advertised_NLRI">
+        <Block type="PrefixNLRI" name="UPDATE_Announced_IPv4">
+          <Data type="PrefixLength" name="UPDATE_Announced_IPv4_PrefixLength" value="18" bitlen="8" />
+          <Data type="Prefix" name="UPDATE_Announced_IPv4_Prefix" value="cb 00 71" bitlen="24" />
+        </Block>
+      </Block>
+    </Block>
+  </Packet>
+</Sequence>

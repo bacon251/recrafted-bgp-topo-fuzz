@@ -125,6 +125,7 @@ FeatureCard 必须给出：`input validity → expected parse disposition → ex
 - 下游 pre-policy Adj-In 与 wire 输入按 FeatureCard 比较，可发现接收解析阶段的属性丢失/改写。
 - 下游 Loc-RIB 再由下游自己的 R1 规则判断；permit 时必须先将收到路径经下游 import 求值，再单独比较 accepted 路径属性，不能用 accepted 的正确值掩盖 pre-policy 接收改写，也不能用 pre-policy 的正确值掩盖 accepted 改写。
 - 同一 Sequence 的 import→export→downstream 绕过链只形成一个 finding，保留全部阶段事件，不按节点数重复计数。
+- 合法 case 可显式声明 `preserve_path_attributes`：对当前已验证的单个输入 UPDATE 与 after 截止时间前、同一 export session 的 UPDATE，逐类型比较原始属性值和语义 flags；Extended Length 的编码差异不参与比较，Partial 仅在 `allow_partial_change` 明确声明时允许变化。缺输入/输出、重复类型、多个无法唯一归因的属性状态均为 INCOMPLETE。不得默认所有属性必须保持，也不得把重传或后续无关联 UPDATE 作为新 finding。
 
 ## 9. R6：选路约束（按需启用）
 
@@ -170,3 +171,22 @@ FeatureCard 必须给出：`input validity → expected parse disposition → ex
 10. malformed 输入按预期拒绝/断连，不得报约束绕过；
 11. after 前断连或 pcap 缺 UPDATE，本轮不得形成 finding；
 12. cleaned 失败保留 after finding，同时阻止后续种子。
+
+## 14. R9：被引用策略集合的更新（按需启用）
+
+**思路**：route-map 的 set 动作引用一个可编辑集合时，集合内容变化后，既有路径也应符合当前生效策略，而不是仅对新输入使用新值。
+
+- 先证明初始 set 输出与初始集合一致，并通过单连接 VTY 修改集合、读回实际内容和 set 引用；缺视图、命令失败、无实际变化均为 INCOMPLETE。
+- 在明确的更新定时器窗口后，分别比较 DUT 逐前缀 RIB、Adj-Out、出口 wire 和下游 detail。陈旧集合违反 `STALE_POLICY_SET_REFERENCE`，各阶段合并为一个 finding。
+- 对照可显式触发 route-map set 事件，必须证明更新后的集合在所有阶段生效。该事件附带的其他属性变化只用于对照，不冒充目标 finding。
+- 普通 peer 的集合更新与聚合 contributor 引用计数是不同规则；不同集合类型或 add/delete/replace 变体不得自动拆成独立漏洞。
+
+## 15. R10：显式 path-attribute treat-as-withdraw（按需启用）
+
+**思路**：daemon 已生效的邻居级属性处置发生在普通 route policy 之前。对实际 wire 中携带的目标属性，应撤销其 NLRI，而不是仅忽略属性后继续接受路由。
+
+- 目标属性和 probe 来自声明的 feature；通过实际 running-config 逐 peer 读回，且 before/after 保持一致。未配置、目标属性缺失或普通 import policy 已拒绝时为 NOT_APPLICABLE。
+- 实际 UPDATE 的 NLRI、原始属性、AS_PATH/NEXT_HOP/MED 和 OPEN 身份必须已经核验；RIB 查询完成时间必须晚于该输入，且两个稳定快照均满足同一时间条件。
+- 从独立提取的 import assignment 判断该输入本可通过；路径必须按 prefix/source peer 唯一关联，并检查 accepted 路径有效性及属性，不能用任意旧路径或竞争路径作为证据。
+- 目标仍被接受时记 `PATH_ATTRIBUTE_WITHDRAW_BYPASSED`。正常撤销使普通 R1/R2 不适用，并使用 `path_attribute.withdraw` witness；不得因此清除其它独立规则的结果。
+- 当前仅验收普通 IPv4 eBGP 的合法 ORIGINATOR_ID。LOCAL_PREF、CLUSTER_LIST 及多路径场景即使共享相关实现也不得自动拆成独立漏洞。

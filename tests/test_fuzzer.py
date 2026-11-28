@@ -7,7 +7,7 @@ import xml.etree.ElementTree as ET
 
 from bgptopofuzz.compiler import compile_path
 from bgptopofuzz.errors import ExperimentError
-from bgptopofuzz.fuzzer import project_fuzzer, resolve_init_globals, wire_records
+from bgptopofuzz.fuzzer import make_withdraw, parse_malformed_update, project_fuzzer, resolve_init_globals, wire_records
 from bgptopofuzz.jsonutil import read_json
 
 
@@ -138,6 +138,26 @@ class FuzzerProjectionTests(unittest.TestCase):
                 element.set("value", "cb 00 72")
         with self.assertRaisesRegex(ExperimentError, "NLRI differs"):
             wire_records(resolved, binding, seed)
+
+    def test_withdraw_places_nlri_before_zero_attribute_length(self):
+        withdraw = make_withdraw(bytes.fromhex("19 cb 00 71 00"))
+        self.assertEqual(withdraw.hex(),
+                         "ffffffffffffffffffffffffffffffff001c02000519cb0071000000")
+        self.assertEqual(int.from_bytes(withdraw[19:21], "big"), 5)
+        self.assertEqual(withdraw[21:26], bytes.fromhex("19 cb 00 71 00"))
+        self.assertEqual(withdraw[26:28], b"\x00\x00")
+        with self.assertRaises(ExperimentError):
+            make_withdraw(b"\x21\x00")
+
+    def test_parse_withdraw_uses_actual_attribute_offset(self):
+        withdraw = make_withdraw(bytes.fromhex("19 cb 00 71 00"))
+        decoded = parse_malformed_update(withdraw)
+        self.assertTrue(decoded["complete"])
+        self.assertEqual(decoded["attributes"], [])
+        self.assertEqual(decoded["withdrawn_hex"], "19 cb 00 71 00")
+        self.assertEqual(decoded["nlri_hex"], "")
+        with self.assertRaisesRegex(ExperimentError, "withdrawn routes exceed"):
+            parse_malformed_update(withdraw[:-1])
 
     def test_wrong_packet_order_is_detected(self):
         output = self.output()

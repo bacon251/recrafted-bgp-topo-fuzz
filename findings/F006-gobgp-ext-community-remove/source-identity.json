@@ -1,0 +1,11 @@
+{
+  "source_commit": "d8432482aa237573e845a47bafcf13dc62249964",
+  "source": "https://github.com/osrg/gobgp.git",
+  "version": "gobgpd version 4.11.0",
+  "bgpd_sha256": "30a2b61c126934b1194a5b56aa2059241d4caad9545d37df343e2fe49b8e3942",
+  "gobgp_cli_sha256": "6b61dff2f725c0b2def738050d38be6765f2b2202ec73f47161471bdd3b6bd47",
+  "protocol_fuzzer_source_commit": "9d20f6d27287277434dfc0f8314f777cfe85bb91",
+  "protocol_fuzzer_sha256": "6431b709e66f1ffd7cfedd446ae41c996d75d622134a1138eec5d959de399229",
+  "environment": "rootless local network namespaces; not external-live",
+  "route_input": "ProtocolFuzzer-projected valid UPDATE; no management-plane route injection"
+}

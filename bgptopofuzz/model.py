@@ -167,9 +167,10 @@ def normalize_sessions(raw, links, nodes):
     return sorted(sessions, key=lambda item: item["id"])
 
 
-def normalize_policies(raw, sessions, nodes):
+def normalize_policies(raw, sessions, nodes, community_lists=None):
     require(isinstance(raw, list), "topology.policies must be a list")
     sessions_by_id = {session["id"]: session for session in sessions}
+    community_lists = community_lists or {}
     policies = []
     bindings = set()
     for index, value in enumerate(raw):
@@ -199,8 +200,17 @@ def normalize_policies(raw, sessions, nodes):
             require(statement["action"] in ("accept", "reject"),
                     statement_context + ".action must be accept or reject")
             match = statement.get("match", {})
-            object_fields(match, {"prefix", "med"}, statement_context + ".match")
+            object_fields(match, {"prefix", "med", "as_path"}, statement_context + ".match")
             normalized_match = {}
+            if "as_path" in match:
+                require(isinstance(match["as_path"], str) and match["as_path"],
+                        statement_context + ".match.as_path must be a nonempty regular expression")
+                try:
+                    re.compile(match["as_path"])
+                except re.error as error:
+                    raise ExperimentError(statement_context + ".match.as_path is invalid: " +
+                                          str(error)) from error
+                normalized_match["as_path"] = match["as_path"]
             if "prefix" in match:
                 normalized_match["prefix"] = str(ipv4_network(
                     match["prefix"], statement_context + ".match.prefix"))
@@ -213,11 +223,62 @@ def normalize_policies(raw, sessions, nodes):
                 "action": statement["action"],
             }
             if "set" in statement:
-                object_fields(statement["set"], {"med"}, statement_context + ".set")
-                normalized_statement["set"] = {
-                    "med": integer(statement["set"]["med"], statement_context + ".set.med",
-                                   0, 4294967295)
-                }
+                object_fields(statement["set"], {"med", "as_path_prepend", "community_list_replace",
+                                               "extended_community_remove"},
+                              statement_context + ".set")
+                if not statement["set"]:
+                    raise ExperimentError(statement_context + ".set must contain an action")
+                if "med" in statement["set"]:
+                    normalized_statement["set"] = {
+                        "med": integer(statement["set"]["med"], statement_context + ".set.med",
+                                       0, 4294967295)
+                    }
+                if "as_path_prepend" in statement["set"]:
+                    prepend = statement["set"]["as_path_prepend"]
+                    object_fields(prepend, {"asn", "repeat"}, statement_context + ".set.as_path_prepend")
+                    normalized_statement.setdefault("set", {})["as_path_prepend"] = {
+                        "asn": integer(prepend["asn"], statement_context + ".set.as_path_prepend.asn",
+                                       0, 4294967295),
+                        "repeat": integer(prepend["repeat"], statement_context + ".set.as_path_prepend.repeat",
+                                          1, 255),
+                    }
+                if "community_list_replace" in statement["set"]:
+                    replacement = statement["set"]["community_list_replace"]
+                    object_fields(replacement, {"list"},
+                                  statement_context + ".set.community_list_replace", {"list"})
+                    list_id = identifier(replacement["list"],
+                                         statement_context + ".set.community_list_replace.list")
+                    require(list_id in community_lists,
+                            statement_context + " references an unknown community list")
+                    require(value["direction"] == "import",
+                            statement_context + " community-list replacement currently supports import")
+                    normalized_statement.setdefault("set", {})["community_list_replace"] = {
+                        "list": list_id,
+                    }
+                if "extended_community_remove" in statement["set"]:
+                    removal = statement["set"]["extended_community_remove"]
+                    object_fields(removal, {"values"},
+                                  statement_context + ".set.extended_community_remove", {"values"})
+                    require(value["direction"] == "import",
+                            statement_context + " EC removal currently supports import")
+                    values = removal["values"]
+                    require(type(values) is list and values,
+                            statement_context + ".set.extended_community_remove.values must be non-empty")
+                    normalized_values = []
+                    for item in values:
+                        require(type(item) is str,
+                                statement_context + ".set.extended_community_remove values must be strings")
+                        match = re.fullmatch(r"(?i)(rt|soo):([0-9]+):([0-9]+)", item)
+                        require(match is not None and int(match[2]) <= 65535 and
+                                int(match[3]) <= 4294967295,
+                                statement_context + " supports two-octet RT/SoO literals")
+                        normalized_values.append(match[1].lower() + ":" + str(int(match[2])) +
+                                                 ":" + str(int(match[3])))
+                    require(len(values) == len(set(normalized_values)),
+                            statement_context + " EC removal values must be unique")
+                    normalized_statement.setdefault("set", {})["extended_community_remove"] = {
+                        "values": sorted(normalized_values),
+                    }
             statements.append(normalized_statement)
         unique_ids(statements, context + ".statements")
         policies.append({
@@ -295,15 +356,44 @@ def normalize_injection(raw, sessions, nodes):
             "probes": probes}
 
 
-def normalize_features(raw, policies, injection):
+def community_values(raw, context):
+    require(isinstance(raw, list), context + " must be a list")
+    result = []
+    for index, value in enumerate(raw):
+        require(isinstance(value, str), context + " entries must be strings")
+        match = re.fullmatch(r"(\d+):(\d+)", value)
+        require(match is not None, context + " entry must be two decimal integers")
+        first, second = (int(item) for item in match.groups())
+        require(first <= 65535 and second <= 65535, context + " entry exceeds 16 bits")
+        result.append("%d:%d" % (first, second))
+    require(len(set(result)) == len(result), context + " entries must be unique")
+    return sorted(result)
+
+
+def normalize_community_lists(raw):
+    require(isinstance(raw, list), "topology.community_lists must be a list")
+    result = []
+    for index, item in enumerate(raw):
+        context = "topology.community_lists[%d]" % index
+        object_fields(item, {"id", "entries"}, context, {"id", "entries"})
+        entries = community_values(item["entries"], context + ".entries")
+        require(entries, context + ".entries must not be empty")
+        result.append({"id": identifier(item["id"], context + ".id"), "entries": entries})
+    unique_ids(result, "topology.community_lists")
+    return sorted(result, key=lambda item: item["id"])
+
+
+def normalize_features(raw, policies, injection, community_lists=None):
     require(isinstance(raw, list), "features must be a list")
     features = []
+    community_lists = community_lists or {}
     policy_map = {policy["id"]: policy for policy in policies}
     probe_ids = {probe["id"] for probe in injection["probes"]}
     for index, feature in enumerate(raw):
         context = "features[%d]" % index
         require(isinstance(feature, dict), context + " must be an object")
-        if feature.get("type") not in ("med_filter", "aigp"):
+        if feature.get("type") not in ("med_filter", "aigp", "community_list_update",
+                                       "path_attribute_withdraw"):
             raise UnsupportedExperiment("unsupported feature type: " + str(feature.get("type")))
         identifier(feature["id"], context + ".id")
         if feature["type"] == "med_filter":
@@ -324,7 +414,7 @@ def normalize_features(raw, policies, injection):
             require(any(candidate["session"] == feature["med_unchanged_session"]
                         and candidate["direction"] == "export" for candidate in policies),
                     "med_unchanged_session must have an explicit export policy")
-        else:
+        elif feature["type"] == "aigp":
             object_fields(feature, {"id", "type", "statements", "probes", "template_labels",
                                     "aigp_sessions"},
                           context, {"id", "type", "statements", "probes", "template_labels",
@@ -341,6 +431,36 @@ def normalize_features(raw, policies, injection):
                     "aigp must be enabled on the injection session")
             require(any(session_id != injection["session"] for session_id in feature["aigp_sessions"]),
                     "aigp must also be enabled on a downstream session")
+        if feature["type"] == "path_attribute_withdraw":
+            object_fields(feature, {"id", "type", "session", "attributes", "probes"}, context,
+                          {"id", "type", "session", "attributes", "probes"})
+            require(feature["session"] == injection["session"],
+                    context + ".session must be the injection session")
+            attributes = feature["attributes"]
+            require(type(attributes) is list and attributes,
+                    context + ".attributes must be non-empty")
+            feature["attributes"] = sorted(integer(attribute, context + ".attributes", 1, 255)
+                                            for attribute in attributes)
+            require(len(feature["attributes"]) == len(set(feature["attributes"])),
+                    context + ".attributes must be unique")
+        if feature["type"] == "community_list_update":
+            object_fields(feature, {"id", "type", "list", "updated", "probes", "trigger_route_map"},
+                          context, {"id", "type", "list", "updated", "probes"})
+            feature["list"] = identifier(feature["list"], context + ".list")
+            require(feature["list"] in community_lists,
+                    context + ".list references an unknown community list")
+            feature["updated"] = community_values(feature["updated"], context + ".updated")
+            require(feature["updated"] != community_lists[feature["list"]]["entries"],
+                    context + ".updated must change the list")
+            require(set(community_lists[feature["list"]]["entries"]).issubset(feature["updated"]),
+                    context + " currently supports additions to the existing list")
+            require(type(feature.get("trigger_route_map", False)) is bool,
+                    context + ".trigger_route_map must be boolean")
+            require(any(policy["node"] == injection["dut"] and policy["direction"] == "import" and
+                        any(statement.get("set", {}).get("community_list_replace", {}).get("list") ==
+                            feature["list"] for statement in policy["statements"])
+                        for policy in policies),
+                    context + " must be referenced by a DUT import set action")
         require(isinstance(feature["probes"], list) and feature["probes"],
                 context + ".probes must be non-empty")
         if feature["type"] == "med_filter":
@@ -390,21 +510,26 @@ def normalize_experiment(raw):
     require(raw["schema_version"] == EXPERIMENT_SCHEMA,
             "experiment.schema_version must be " + EXPERIMENT_SCHEMA)
     name = identifier(raw["name"], "experiment.name")
-    object_fields(raw["topology"], {"nodes", "links", "sessions", "policies"}, "topology",
-                  {"nodes", "links", "sessions", "policies"})
+    object_fields(raw["topology"], {"nodes", "links", "sessions", "policies", "community_lists"},
+                  "topology", {"nodes", "links", "sessions", "policies"})
     nodes_list = normalize_nodes(raw["topology"]["nodes"])
     nodes = {node["id"]: node for node in nodes_list}
     links = normalize_links(raw["topology"]["links"], nodes)
     check_connected(nodes, links)
     sessions = normalize_sessions(raw["topology"]["sessions"], links, nodes)
-    policies = normalize_policies(raw["topology"]["policies"], sessions, nodes)
+    community_lists = normalize_community_lists(raw["topology"].get("community_lists", []))
+    community_map = {item["id"]: item for item in community_lists}
+    policies = normalize_policies(raw["topology"]["policies"], sessions, nodes, community_map)
     injection = normalize_injection(raw["injection"], sessions, nodes)
-    features = normalize_features(raw.get("features", []), policies, injection)
+    features = normalize_features(raw.get("features", []), policies, injection, community_map)
+    topology = {"nodes": nodes_list, "links": links, "sessions": sessions,
+                "policies": policies}
+    if community_lists:
+        topology["community_lists"] = community_lists
     return {
         "schema_version": EXPERIMENT_SCHEMA,
         "name": name,
-        "topology": {"nodes": nodes_list, "links": links, "sessions": sessions,
-                     "policies": policies},
+        "topology": topology,
         "injection": injection,
         "features": features,
     }
@@ -493,6 +618,12 @@ def evaluate_declared_policy(policy, route):
             continue
         if "med" in match and route.get("med") != match["med"]:
             continue
+        if "as_path" in match:
+            require(all(type(asn) is int for asn in route.get("as_path", [])),
+                    "declared AS-path matching currently requires an AS_SEQUENCE seed")
+            as_path = " ".join(str(asn) for asn in route.get("as_path", []))
+            if re.search(match["as_path"], as_path) is None:
+                continue
         return {
             "decision": statement["action"],
             "policy": policy["id"],

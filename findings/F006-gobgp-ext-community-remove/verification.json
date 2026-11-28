@@ -1,0 +1,62 @@
+{
+  "evidence_root": "/home/loging/recrafted-bgp-topo-fuzz/findings/F006-gobgp-ext-community-remove/evidence",
+  "groups": [
+    {
+      "accepted_ec": [
+        "0002fdf200000032"
+      ],
+      "input_ec": [
+        "0002fdf200000032",
+        "4003fdf2000000c8"
+      ],
+      "label": "unmatched-01",
+      "verdict": "CONSTRAINT_VIOLATION"
+    },
+    {
+      "accepted_ec": [
+        "0002fdf200000032"
+      ],
+      "input_ec": [
+        "0002fdf200000032",
+        "4003fdf2000000c8"
+      ],
+      "label": "unmatched-02",
+      "verdict": "CONSTRAINT_VIOLATION"
+    },
+    {
+      "accepted_ec": [
+        "0002fdf200000032",
+        "4003fdf2000000c8"
+      ],
+      "input_ec": [
+        "0002fdf200000032",
+        "4003fdf2000000c8"
+      ],
+      "label": "baseline-01",
+      "verdict": "NO_VIOLATION"
+    },
+    {
+      "accepted_ec": [
+        "0002fdf200000032",
+        "4003fdf2000000c8"
+      ],
+      "input_ec": [
+        "0002fdf200000032",
+        "4003fdf2000000c8"
+      ],
+      "label": "baseline-02",
+      "verdict": "NO_VIOLATION"
+    },
+    {
+      "accepted_ec": [],
+      "input_ec": [
+        "0002fdf200000064"
+      ],
+      "label": "matched",
+      "verdict": "NO_VIOLATION"
+    }
+  ],
+  "scope": "config-gated policy transformation; not external-live",
+  "source_commit": "d8432482aa237573e845a47bafcf13dc62249964",
+  "status": "PASS"
+}

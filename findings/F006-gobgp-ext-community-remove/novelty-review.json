@@ -1,0 +1,8 @@
+{
+  "scope": "bounded public and local-history review, not proof of global novelty",
+  "public_queries": ["GoBGP RegexpRemoveExtCommunities"],
+  "public_result": "No directly matching issue was returned; generic package documentation and unrelated results were excluded.",
+  "local_history": "git log -L /func RegexpRemoveExtCommunities/,/^}/:internal/pkg/table/policy.go",
+  "local_result": "source/history.txt shows function introduction at 6afb03af2a59ac7123a2ab9fd0c43962c5365069 with the same behavior; it does not show a later repair.",
+  "known_overlap": "The transitive-only condition matching comment is related context, not proof that unconditional deletion by REMOVE is intended."
+}

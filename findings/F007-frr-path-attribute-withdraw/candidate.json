@@ -1,0 +1,20 @@
+{
+  "id": "F007",
+  "stack": "frr",
+  "source_commit": "8444060ab1c69bd9627b2a665a704c41b1e60d27",
+  "title": "eBGP ORIGINATOR_ID bypasses effective path-attribute treat-as-withdraw configuration",
+  "work_status": "confirmed-behavior",
+  "evidence_level": "runtime-confirmed",
+  "impact_class": "configured-route-filter-bypass",
+  "reachability_class": "config-gated",
+  "security_disposition": "vulnerability-candidate",
+  "lifecycle": "open",
+  "oracle_code": "PATH_ATTRIBUTE_WITHDRAW_BYPASSED",
+  "rule": "R1/R7:PATH_ATTRIBUTE_TREAT_AS_WITHDRAW",
+  "expected": "withdraw the NLRI when a valid ORIGINATOR_ID is present",
+  "actual": "the route remains accepted and propagated despite the effective per-peer configuration",
+  "independence": "ordinary peer parser disposition; no aggregation refcount or policy-set update dependency",
+  "source_chain": ["neighbor path-attribute treat-as-withdraw", "peer->withdraw_attrs", "bgp_attr_originator_id early eBGP return"],
+  "novelty_scope": "bounded exact configuration/function searches; not proof of global novelty",
+  "reproduction": "reproduce.sh"
+}

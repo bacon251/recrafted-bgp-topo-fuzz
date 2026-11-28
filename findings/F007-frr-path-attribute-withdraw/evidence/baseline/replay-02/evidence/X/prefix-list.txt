@@ -1,0 +1,4 @@
+BGP: ip prefix-list PL_X-export-N_deny-P-EXPORT: 1 entries
+   seq 5 permit 192.0.2.0/24
+BGP: ip prefix-list PL_X-import-T_deny-P-IMPORT: 1 entries
+   seq 5 permit 198.51.100.0/24

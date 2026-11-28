@@ -5,6 +5,7 @@ import tempfile
 import unittest
 
 from bgptopofuzz.compiler import compile_path
+from bgptopofuzz.errors import ExperimentError
 from bgptopofuzz.fuzzer import project_fuzzer
 from bgptopofuzz.jsonutil import read_json
 from bgptopofuzz.malformed import project_malformed_case
@@ -102,6 +103,80 @@ class MalformedProjectionTests(unittest.TestCase):
         self.assertEqual(update.hex(), (
             "ffffffffffffffffffffffffffffffff0022020000000b40110102400204ffffdead"))
         self.assertEqual(wire["packets"][2]["update"]["nlri_hex"], "")
+
+    def test_multi_nlri_combines_binding_prefixes_in_declared_order(self):
+        compiled, projection = self.prepare()
+        case = {
+            "id": "multi-prefix-policy", "seed": "P-ALLOW", "disposition": "valid",
+            "include_base_attributes": True, "raw_attributes": [],
+            "nlri_probes": ["P-ALLOW", "P-IMPORT"],
+        }
+        output = self.root / "multi-nlri"
+        project_malformed_case(compiled, projection, case, output)
+        wire = read_json(output / "seeds/P-ALLOW/wire.json")
+        self.assertEqual(wire["packets"][2]["update"]["nlri_hex"],
+                         "18 cb 00 71 18 c6 33 64")
+        binding = read_json(compiled / "fuzzer-binding.json")
+        seed = next(item for item in binding["seeds"] if item["id"] == "P-ALLOW")
+        seed["malformed"] = read_json(output / "case.json")
+        result = validate_pcap_rows(self.rows(binding, wire), binding, seed, wire,
+                                    wire["sequence_sha256"])
+        self.assertTrue(result["update_confirmed"], result.get("error"))
+        self.assertTrue(result["checks"]["speaker_malformed_nlri"])
+        for invalid in (["P-ALLOW", "P-ALLOW"], ["P-IMPORT", "P-EXPORT"], ["P-ALLOW", "MISSING"]):
+            with self.subTest(probes=invalid), self.assertRaises(ExperimentError):
+                project_malformed_case(compiled, projection, dict(case, nlri_probes=invalid),
+                                       self.root / ("invalid-" + invalid[-1]))
+        with self.assertRaises(ExperimentError):
+            project_malformed_case(compiled, projection,
+                                   dict(case, disposition="attribute-discard"),
+                                   self.root / "invalid-disposition")
+
+    def test_base_projection_replaces_instead_of_retaining_custom_attributes(self):
+        compiled, projection = self.prepare()
+        case = {
+            "id": "replace-community", "seed": "P-ALLOW", "disposition": "valid",
+            "include_base_attributes": True,
+            "raw_attributes": [{"flags": 0xC0, "type": 8, "value": "fd e8 00 01"}],
+        }
+        seeded = self.root / "seeded"
+        project_malformed_case(compiled, projection, case, seeded)
+        output = self.root / "without-community"
+        project_malformed_case(compiled, seeded, dict(case, raw_attributes=[]), output)
+        wire = read_json(output / "seeds/P-ALLOW/wire.json")
+        self.assertEqual([item["type"] for item in wire["packets"][2]["update"]["attributes"]],
+                         [1, 2, 3])
+        origin_case = dict(case, raw_attributes=[{"flags": 0x40, "type": 1, "value": "02"}])
+        seeded_origin = self.root / "seeded-origin"
+        project_malformed_case(compiled, projection, origin_case, seeded_origin)
+        restored = self.root / "restored-origin"
+        project_malformed_case(compiled, seeded_origin, dict(origin_case, raw_attributes=[]), restored)
+        restored_wire = read_json(restored / "seeds/P-ALLOW/wire.json")
+        attributes = restored_wire["packets"][2]["update"]["attributes"]
+        origin = next(item for item in attributes if item["type"] == 1)
+        self.assertEqual(origin["value"], "00")
+
+    def test_raw_update_preserves_bytes_and_explicit_parse_errors(self):
+        compiled, projection = self.prepare()
+        base = read_json(projection / "seeds/P-ALLOW/wire.json")
+        original = bytes.fromhex(base["packets"][2]["hex"])
+        for name, raw, expect_error in (
+                ("valid", original, False),
+                ("partial", original[:25] + b"\x20" + original[26:], True)):
+            case = {"id": "raw-" + name, "disposition": "treat-as-withdraw",
+                    "raw_update_hex": raw.hex(" ")}
+            output = self.root / ("raw-" + name)
+            project_malformed_case(compiled, projection, case, output)
+            wire = read_json(output / "seeds/P-ALLOW/wire.json")
+            self.assertEqual(bytes.fromhex(wire["packets"][2]["hex"]), raw)
+            self.assertEqual(wire["packets"][2]["update"]["complete"], not expect_error)
+            binding = read_json(compiled / "fuzzer-binding.json")
+            seed = next(item for item in binding["seeds"] if item["id"] == "P-ALLOW")
+            seed["malformed"] = case
+            result = validate_pcap_rows(self.rows(binding, wire), binding, seed, wire,
+                                        wire["sequence_sha256"])
+            self.assertTrue(result["update_confirmed"], result.get("error"))
+            self.assertTrue(result["checks"]["speaker_malformed_parse_errors"])
 
 
 class MalformedDispositionTests(unittest.TestCase):

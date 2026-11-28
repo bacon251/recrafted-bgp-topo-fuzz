@@ -158,3 +158,32 @@
 - shell `bash -n`、patch reverse apply check、`git diff --check`、`python3 -m build --outdir build/t10-dist` 均通过。
 
 **剩余边界**：当前 GoBGP global-RIB policy 仅支持每节点每方向一个 policy；无通用属性 AST、完整 best-path、全 per-peer policy 或外部主机安全评估。公开 unknown-well-known 候选没有实际 panic，未计入五项。早期工具故障和无效配置不是 DUT finding。
+
+
+## T11 当前版本结构化属性与多 NLRI 新缺陷实验 — IN_PROGRESS
+
+**唯一问题**：在固定当前版本的同一 ExperimentSpec 上，能否通过逐路径过滤、属性转换和恢复证据发现此前未公开且可独立重放的缺陷。
+
+**输入和最小输出**：FRR `9665a0db07b25dd0329bbe06483b169405cd871e` 与 GoBGP v4.11.0 `53ceb78fe284018ce83a92f3039198f0a86dc823`；多 NLRI case 只引用 FuzzerBinding probe；输出逐前缀 global/Adj-In、wire、清理历史和源码/二进制身份。
+
+**不做什么**：不把 T10 历史复现、静态疑点、连接拒绝、harness 崩溃或有限负结果计为新漏洞；不引入反馈引导或平行 runner。
+
+**保留或推翻的旧机制**：保留统一投影与 oracle；补齐 GoBGP cleanup hook、返回码传播、逐轮历史和每前缀观察。直接 wire Large Community 的精确容量及 clone/set 语义否定了本轮共享切片污染假设。
+
+**实际验证**：225 项测试覆盖清理负例；30 次重连全部有 cleaned=Idle/空 RIB，但仅 15 个完整 stream，无 panic，结果 INCOMPLETE（`build/t11-gobgp-session-cleaned-30/`）。多 NLRI 真实实验 wire 完整，`203.0.113.0/24` 进入 global RIB、`198.51.100.0/24` 仅在 Adj-In，双 witness 和清理完整，结果 NO_VIOLATION（`build/t11-gobgp-multi-prefix/`）。FRR 原生属性工具完成 829267 次调用，原生测试 failures=0，无异常（`build/t11-frr-native/native-fuzz.log`）。当前 229 项 unittest 通过，证据交叉检查为 `build/t11-multinlri/verification.json`。
+
+**实际验收更新（2026-11-27）**：
+- FRR 多 NLRI 已完成两次真实重放，NO_VIOLATION；GoBGP AS_PATH 快速匹配候选与 FRR 聚合重扫候选已有运行时证据，均不计 T10 历史复现。
+- FRR 聚合 route-map 重扫的输入、daemon 读回、DUT/下游和 export wire 已独立核验；修正的启动时序与无 route-map 对照通过，最小源码修复版同输入通过。证据索引为 `build/t11-frr-aggregate/candidate.json`，机器核验为 `build/t11-frr-aggregate-v2/verification.json` 与 `fix-verification.json`。
+- 全量 `python3 -m unittest discover -s tests -v` 为 241 项通过；`git diff --check` 通过。通用声明属性 wire 保持规则已接入主 runner，并通过真实双轮正反组（`build/ai-attributed-control-20261127T073416Z/`、`ai-attributed-unknown-20261127T073416Z/`）。未知 AIGP TLV 有原生测试先例，不计新漏洞。公共记录查重、统一聚合实验接入和其他独立机制仍在进行，数量目标未完成。
+
+**剩余边界**：不得把 candidate 直接写成 reportable-vulnerability 或“已证明全球首创”；本地 config-gated 不是 external-live。诊断脚本尚需抽成主包的通用实验，不能成为第二套 runner。正常结果不得写成 NO_BUGS，INCOMPLETE 不得写成 NO_VIOLATION。
+
+- F001 已建立独立复现包 `findings/F001-gobgp-as0-prepend/`：GoBGP AS0 prepend 的 RIB→出口 wire→下游拒绝链与合法非零对照完整；主包使用有效 policy 读回及 RFC7607 通用规则，不硬编码 finding ID。包内脚本实际端到端验证为 AS0 CONSTRAINT_VIOLATION、control NO_VIOLATION、独立核验 PASS，见 `build/F001-package-check-v5/`。当前为待用户验证的单项 runtime-confirmed / config-gated 候选；Adj-Out 未验证、proto3 AS0 字段回读不可精确观察，未声称安全边界或公开首创。266 项 unittest 通过。
+
+
+### T11 最新 master 与新机制进展（2026-11-28）
+
+- FRR 最新构建源码为 `8444060ab1c69bd9627b2a665a704c41b1e60d27`，bgpd SHA-256=`e69b83c991f8f9887f244e928828cb4f09c3c450c692d27fd10b3c0791f11a70`；F004/F005 已在此版本重新运行并通过原始 wire、对照和独立核验。
+- GoBGP F006 已建立独立包：非目标 REMOVE 错误删除 non-transitive EC；两次正例、相同输入无动作对照及目标删除对照通过。通用模型、配置读回和 R3 独立 EC Oracle 已接入主 runner，不按 case ID 特判。
+- 当前295项 unittest 通过；AS4_PATH AS0 只作公开已知问题回归，不计入新漏洞数量。FRR path-attribute withdraw 的第三个独立候选 F007 已完成正例/同输入无配置双 replay、最终 pcap 哈希与独立核验，包入口 `findings/F007-frr-path-attribute-withdraw/reproduce.sh`。项目隔离构建 `python3 -m build --outdir build/t11-final-dist` 通过。

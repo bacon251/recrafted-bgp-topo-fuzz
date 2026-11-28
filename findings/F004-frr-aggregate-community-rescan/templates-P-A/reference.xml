@@ -1,0 +1,111 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Reference>
+  <PacketSeries type="ASPathSegment">
+    <Packet>
+      <Para type="SegmentType" mutation="false" bitlen="8" length="fixed" />
+      <Para type="SegmentLength" mutation="false" bitlen="8" length="fixed" />
+      <Para type="ASNumber" mutation="false" bitlen="16" length="fixed" />
+    </Packet>
+  </PacketSeries>
+  <PacketSeries type="AdvertisedNLRI">
+    <Packet>
+      <SubBlock type="PrefixNLRI" />
+    </Packet>
+  </PacketSeries>
+  <PacketSeries type="BGP_Header">
+    <Packet>
+      <Para type="Marker" mutation="false" bitlen="128" length="fixed" />
+      <Para type="Length" mutation="false" bitlen="16" length="fixed" ref="../.." valueType="byte" endian="big" />
+    </Packet>
+  </PacketSeries>
+  <PacketSeries type="BGP_Message">
+    <Packet>
+      <Id type="Type" bitlen="8">
+        <Value>01</Value>
+      </Id>
+      <Para type="Type" mutation="false" bitlen="8" length="fixed" />
+      <Para type="Version" mutation="false" bitlen="8" length="fixed" />
+      <Para type="MyAS" mutation="false" bitlen="16" length="fixed" depend="SpeakerMyAS" endian="big" />
+      <Para type="HoldTime" mutation="false" bitlen="16" length="fixed" />
+      <Para type="BGPIdentifier" mutation="false" bitlen="32" length="fixed" depend="SpeakerBGPIdentifier" endian="big" />
+      <Para type="OptParamLen" mutation="false" bitlen="8" length="fixed" ref="../OPEN_Classic_OptionalParameters" valueType="byte" endian="big" />
+      <SubBlock type="OptionalParameters" />
+    </Packet>
+    <Packet>
+      <Id type="Type" bitlen="8">
+        <Value>04</Value>
+      </Id>
+      <Para type="Type" mutation="false" bitlen="8" length="fixed" />
+    </Packet>
+    <Packet>
+      <Id type="Type" bitlen="8">
+        <Value>02</Value>
+      </Id>
+      <Para type="Type" mutation="false" bitlen="8" length="fixed" />
+      <Para type="WithdrawnRoutesLength" mutation="false" bitlen="16" length="fixed" ref="../UPDATE_WithdrawnRoutes" valueType="byte" endian="big" />
+      <SubBlock type="WithdrawnRoutes" />
+      <Para type="TotalPathAttributeLength" mutation="false" bitlen="16" length="fixed" ref="../UPDATE_PathAttribute_Catalog" valueType="byte" endian="big" />
+      <SubBlock type="PathAttributes" />
+      <SubBlock type="AdvertisedNLRI" />
+    </Packet>
+  </PacketSeries>
+  <PacketSeries type="BGP_Packet">
+    <Packet>
+      <SubBlock type="BGP_Header" />
+      <SubBlock type="BGP_Message" />
+    </Packet>
+  </PacketSeries>
+  <PacketSeries type="OptionalParameters">
+    <Packet />
+  </PacketSeries>
+  <PacketSeries type="PathAttribute">
+    <Packet>
+      <Id type="AttrType" bitlen="8">
+        <Value>01</Value>
+      </Id>
+      <Para type="AttrFlags" mutation="false" bitlen="8" length="fixed" />
+      <Para type="AttrType" mutation="false" bitlen="8" length="fixed" />
+      <Para type="AttrLength" mutation="false" bitlen="8" length="fixed" ref="../UPDATE_PathAttribute_001_ORIGIN_Body" valueType="byte" endian="big" />
+      <SubBlock type="PathAttributeBody" />
+    </Packet>
+    <Packet>
+      <Id type="AttrType" bitlen="8">
+        <Value>02</Value>
+      </Id>
+      <Para type="AttrFlags" mutation="false" bitlen="8" length="fixed" />
+      <Para type="AttrType" mutation="false" bitlen="8" length="fixed" />
+      <Para type="AttrLength" mutation="false" bitlen="8" length="fixed" ref="../UPDATE_PathAttribute_002_AS_PATH_ShortLength_Body" valueType="byte" endian="big" />
+      <SubBlock type="PathAttributeBody" />
+    </Packet>
+    <Packet>
+      <Id type="AttrType" bitlen="8">
+        <Value>03</Value>
+      </Id>
+      <Para type="AttrFlags" mutation="false" bitlen="8" length="fixed" />
+      <Para type="AttrType" mutation="false" bitlen="8" length="fixed" />
+      <Para type="AttrLength" mutation="false" bitlen="8" length="fixed" ref="../UPDATE_PathAttribute_003_NEXT_HOP_Body" valueType="byte" endian="big" />
+      <SubBlock type="PathAttributeBody" />
+    </Packet>
+  </PacketSeries>
+  <PacketSeries type="PathAttributeBody">
+    <Packet>
+      <Para type="Origin" mutation="false" bitlen="8" length="fixed" />
+      <SubBlock type="ASPathSegment" />
+      <Para type="NextHop" mutation="false" bitlen="32" length="fixed" />
+    </Packet>
+  </PacketSeries>
+  <PacketSeries type="PathAttributes">
+    <Packet>
+      <SubBlock type="PathAttribute" />
+    </Packet>
+  </PacketSeries>
+  <PacketSeries type="PrefixNLRI">
+    <Packet>
+      <Para type="PrefixLength" mutation="false" bitlen="8" length="fixed" />
+      <Para type="Prefix" mutation="false" bitlen="25" length="variable" />
+    </Packet>
+  </PacketSeries>
+  <PacketSeries type="WithdrawnRoutes">
+    <Packet />
+  </PacketSeries>
+</Reference>

@@ -1,0 +1,3 @@
+abd39267b289b722c0b7d42a1b8172264d613ee14308180d06ac5ff5e7d4515b  build/gobgp-as0-fixed/internal/pkg/table/policy.go
+1045e20623f8e4350c12b9277bd64faa63c77437b95a011675d4aec37a85019c  build/gobgp-as0-fixed/internal/pkg/table/zz_t11_as0_prepend_test.go
+15d57454c9544c2f802ffd5a334086318c8dfb6781d7613ea4fb3b706341b1a2  findings/F001-gobgp-as0-prepend/fix/as0-prepend-validation.patch

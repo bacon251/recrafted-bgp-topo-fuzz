@@ -1,0 +1,49 @@
+8444060ab1c69bd9627b2a665a704c41b1e60d27 Merge pull request #24274 from alxrxs/zebra-lsp-replace-delete-order
+
+diff --git a/bgpd/bgp_attr.c b/bgpd/bgp_attr.c
+--- /dev/null
++++ b/bgpd/bgp_attr.c
+@@ -0,0 +3067,43 @@
++bgp_attr_originator_id(struct bgp_attr_parser_args *args)
++{
++	struct peer_connection *const connection = args->connection;
++	struct peer *const peer = connection->peer;
++	struct attr *const attr = args->attr;
++	const bgp_size_t length = args->length;
++
++	/* if the ORIGINATOR_ID attribute is received from an external
++	 * neighbor, it SHALL be discarded using the approach of "attribute
++	 * discard".
++	 */
++	if (peer->sort == BGP_PEER_EBGP) {
++		stream_forward_getp(connection->curr, length);
++		return BGP_ATTR_PARSE_PROCEED;
++	}
++
++	/* if received from an internal neighbor, it SHALL be considered
++	 * malformed if its length is not equal to 4. If malformed, the
++	 * UPDATE message SHALL be handled using the approach of "treat-as-
++	 * withdraw".
++	 */
++	if (length != 4) {
++		flog_err(EC_BGP_ATTR_LEN, "Bad originator ID length %d",
++			 length);
++
++		return bgp_attr_malformed(args, BGP_NOTIFY_UPDATE_ATTR_LENG_ERR,
++					  args->total);
++	}
++
++	if (peer->discard_attrs[args->type] || peer->withdraw_attrs[args->type])
++		goto originator_id_ignore;
++
++	attr->originator_id.s_addr = stream_get_ipv4(connection->curr);
++
++	bgp_attr_set(attr, BGP_ATTR_ORIGINATOR_ID);
++
++	return BGP_ATTR_PARSE_PROCEED;
++
++originator_id_ignore:
++	stream_forward_getp(connection->curr, length);
++
++	return bgp_attr_ignore(peer, args->type);
++}

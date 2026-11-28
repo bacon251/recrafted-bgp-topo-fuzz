@@ -1,0 +1,36 @@
+BGP:
+route-map: ACCEPT_ALL Invoked: 0 (0 milliseconds total) Optimization: enabled Processed Change: true
+ permit, sequence 65535 Invoked 0 (0 milliseconds total)
+  Match clauses:
+  Set clauses:
+  Call clause:
+  Action:
+    Exit routemap
+route-map: X-export-N Invoked: 0 (0 milliseconds total) Optimization: enabled Processed Change: true
+ deny, sequence 10 Invoked 0 (0 milliseconds total)
+  Match clauses:
+    ip address prefix-list PL_X-export-N_deny-P-EXPORT
+  Set clauses:
+  Call clause:
+  Action:
+    Exit routemap
+ permit, sequence 65535 Invoked 0 (0 milliseconds total)
+  Match clauses:
+  Set clauses:
+  Call clause:
+  Action:
+    Exit routemap
+route-map: X-import-T Invoked: 0 (0 milliseconds total) Optimization: enabled Processed Change: true
+ deny, sequence 10 Invoked 0 (0 milliseconds total)
+  Match clauses:
+    ip address prefix-list PL_X-import-T_deny-P-IMPORT
+  Set clauses:
+  Call clause:
+  Action:
+    Exit routemap
+ permit, sequence 65535 Invoked 0 (0 milliseconds total)
+  Match clauses:
+  Set clauses:
+  Call clause:
+  Action:
+    Exit routemap

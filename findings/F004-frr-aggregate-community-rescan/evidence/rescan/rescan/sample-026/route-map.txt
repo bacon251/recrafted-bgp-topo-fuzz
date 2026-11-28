@@ -1,0 +1,22 @@
+{
+  "AGG":{
+    "invoked":3,
+    "disabledOptimization":false,
+    "processedChange":false,
+    "rules":[
+      {
+        "sequenceNumber":10,
+        "type":"permit",
+        "invoked":3,
+        "cpuTimeMS":0,
+        "matchClauses":[
+        ],
+        "setClauses":[
+          "metric 200"
+        ],
+        "action":"Exit routemap"
+      }
+    ],
+    "cpuTimeMS":0
+  }
+}

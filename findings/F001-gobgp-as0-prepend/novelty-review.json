@@ -1,0 +1,37 @@
+{
+  "reviewed_at": "2026-11-27T19:12:18+08:00",
+  "baseline_id": "F001-GOBGP-HEAD-20261127",
+  "scope": "limited public overlap review for explicit AS 0 in the GoBGP AS-path prepend policy action",
+  "queries": [
+    {
+      "surface": "GoBGP issues and pull requests",
+      "url": "https://github.com/osrg/gobgp/issues?q=%22AS+0%22+prepend",
+      "observed": "0 results; no results matched"
+    },
+    {
+      "surface": "GoBGP pull requests",
+      "url": "https://github.com/osrg/gobgp/pulls?q=%22AS+0%22+prepend",
+      "observed": "0 open and 0 closed results"
+    },
+    {
+      "surface": "web search",
+      "query": "site:github.com/osrg/gobgp \"NewAsPathPrependAction\"",
+      "observed": "no search results"
+    },
+    {
+      "surface": "web search",
+      "query": "site:github.com/osrg/gobgp \"AS0\" \"prepend\"",
+      "observed": "configuration documentation, not a matching defect report"
+    }
+  ],
+  "documentation_checked": {
+    "path": "build/gobgp-main/docs/sources/policy.md",
+    "lines": "728-733",
+    "result": "as is a numeric AS number or the separate last-as mode; no explicit-AS0 sentinel is documented",
+    "url": "https://github.com/osrg/gobgp/blob/master/docs/sources/policy.md"
+  },
+  "current_head_behavior": "the actual recorded HEAD still accepts and propagates AS 0; see verification.json",
+  "result": "no direct matching public issue or pull request was found in these limited queries",
+  "limitation": "this is not a complete historical search and cannot prove worldwide first discovery",
+  "new_experiments": false
+}

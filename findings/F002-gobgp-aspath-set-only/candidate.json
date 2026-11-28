@@ -1,0 +1,23 @@
+{
+  "id": "F002",
+  "title": "GoBGP single-ASN AS_PATH fast matching treats an AS_SET placeholder as zero",
+  "work_status": "confirmed-behavior",
+  "evidence_level": "runtime-confirmed",
+  "impact_class": "validation-poisoning",
+  "reachability_class": "config-gated",
+  "security_disposition": "unassessed",
+  "lifecycle": "open",
+  "rule": "R1 import route-set; effective AS_PATH regex and default reject",
+  "oracle_code": "IMPORT_ROUTE_DENIED_PRESENT",
+  "baseline_id": "F002-GOBGP-ASPATH-ONLY",
+  "root_cause": "GetAsSeqList represents non-sequence segments with zero; the ONLY fast matcher then treats the placeholder as an ASN",
+  "related_public_fix": "https://github.com/osrg/gobgp/commit/f22b5dd3fc1af617a93b7440cc4a6fd7ce585fd9",
+  "relation_boundary": "the public change addresses INCLUDE membership; ONLY placeholder mismatch remains reproducible on current HEAD; modes are not split into separate findings",
+  "newness_claim": "current-HEAD behavior and a related but non-covering public fix are recorded; worldwide first discovery is not claimed",
+  "security_scope": "local config-gated import-policy bypass; no external security or FIB impact is claimed",
+  "positive_evidence": "evidence/head/run-record.json",
+  "control_evidence": "evidence/sequence/run-record.json",
+  "reproduction": "reproduce.sh",
+  "independent_verification": "verify_evidence.py",
+  "runtime_fix_verified": false
+}

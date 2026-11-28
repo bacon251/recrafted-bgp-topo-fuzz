@@ -1,0 +1,13 @@
+=========== ROUND 0  FILE 000-P-ALLOW.xml ===========
+[0;32m[INFO] [20261128-005018] src_port=55376
+[0m[0;32m[INFO] [20261128-005018] Socket:Received 98 bytes
+[0m[0;32m[INFO] [20261128-005018] Communicator:Received a BGP message:(784)
+[0m[0;32m[INFO] [20261128-005018] Sent 29 bytes
+[0m[0;32m[INFO] [20261128-005018] Socket:Received 19 bytes
+[0m[0;32m[INFO] [20261128-005018] Communicator:Received a BGP message:(152)
+[0m[0;32m[INFO] [20261128-005018] Sent 19 bytes
+[0m[0;32m[INFO] [20261128-005018] Sent 52 bytes
+[0m[0;32m[INFO] [20261128-005019] sendTestCaseWrapper end
+[0m[0;32m[INFO] [20261128-005019] Socket:Received 23 bytes
+[0m[0;32m[INFO] [20261128-005019] Communicator:Received a BGP message:(184)
+[0mCleaning up before exit...

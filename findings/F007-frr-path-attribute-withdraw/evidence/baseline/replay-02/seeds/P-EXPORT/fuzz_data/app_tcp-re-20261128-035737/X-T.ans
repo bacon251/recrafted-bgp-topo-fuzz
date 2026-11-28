@@ -1,0 +1,14 @@
+=========== ROUND 0  FILE 002-P-EXPORT.xml ===========
+[0;32m[INFO] [20261128-035737] src_port=64764
+[0m[0;32m[INFO] [20261128-035737] Socket:Received 98 bytes
+[0m[0;32m[INFO] [20261128-035737] Communicator:Received a BGP message:(784)
+[0m[0;32m[INFO] [20261128-035737] Sent 29 bytes
+[0m[0;32m[INFO] [20261128-035737] Socket:Received 19 bytes
+[0m[0;32m[INFO] [20261128-035737] Communicator:Received a BGP message:(152)
+[0m[0;32m[INFO] [20261128-035737] Sent 19 bytes
+[0m[0;32m[INFO] [20261128-035737] Sent 45 bytes
+[0m[0;32m[INFO] [20261128-035738] sendTestCaseWrapper end
+[0m[0;32m[INFO] [20261128-035738] Socket:Received 71 bytes
+[0m[0;32m[INFO] [20261128-035738] Communicator:Received a BGP message:(384)
+[0m[0;32m[INFO] [20261128-035738] Communicator:Received a BGP message:(184)
+[0mCleaning up before exit...

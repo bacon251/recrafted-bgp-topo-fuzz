@@ -1,0 +1,1 @@
+{"destinations":[],"error":"rpc error: code = Unknown desc = invalid path: invalid path attributes: AS path segment must contain at least one AS number","prefix":"203.0.113.0/24","rpc_code":"Unknown","status":"REJECTED"}

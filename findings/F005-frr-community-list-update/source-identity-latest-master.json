@@ -1,0 +1,13 @@
+{
+  "baseline_id": "F005-FRR-ORDINARY-PEER-LIST-UPDATE",
+  "source_commit": "8444060ab1c69bd9627b2a665a704c41b1e60d27",
+  "version": "bgpd version 10.9.0-dev",
+  "frr_root": "build/frr-master-20261128-root",
+  "bgpd_sha256": "e69b83c991f8f9887f244e928828cb4f09c3c450c692d27fd10b3c0791f11a70",
+  "zebra_sha256": "681f6f9643ab5d6451219ceab7135c3be8908bfeae17d6575cea2527ff0d29fc",
+  "source_files": ["source/routemap.c", "source/bgp_routemap.c"],
+  "protocol_fuzzer_source_commit": "9d20f6d27287277434dfc0f8314f777cfe85bb91",
+  "environment": "rootless local network namespaces; main run-group and ProtocolFuzzer projection",
+  "status": "runtime-confirmed",
+  "verification": "build/F005-latest-master-v2/verification.json"
+}

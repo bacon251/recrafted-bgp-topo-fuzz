@@ -1,0 +1,28 @@
+{
+  "evidence_root": "/home/loging/recrafted-bgp-topo-fuzz/findings/F007-frr-path-attribute-withdraw/evidence",
+  "groups": [
+    {
+      "accepted_path": true,
+      "effective_config": {
+        "10.0.12.1": [
+          9
+        ]
+      },
+      "input_attribute": 9,
+      "label": "withdraw",
+      "replays": 2,
+      "verdict": "CONSTRAINT_VIOLATION"
+    },
+    {
+      "accepted_path": true,
+      "effective_config": {},
+      "input_attribute": 9,
+      "label": "baseline",
+      "replays": 2,
+      "verdict": "NO_VIOLATION"
+    }
+  ],
+  "scope": "config-gated eBGP attribute-disposition bypass; not external-live",
+  "source_commit": "8444060ab1c69bd9627b2a665a704c41b1e60d27",
+  "status": "PASS"
+}

@@ -1,0 +1,32 @@
+{
+  "evidence_root": "/home/loging/recrafted-bgp-topo-fuzz/findings/F005-frr-community-list-update/evidence",
+  "groups": [
+    {
+      "effective_list": [
+        "65000:1",
+        "65000:2"
+      ],
+      "label": "positive",
+      "raw_export": [
+        "65000:1"
+      ],
+      "replays": 2,
+      "verdict": "CONSTRAINT_VIOLATION"
+    },
+    {
+      "effective_list": [
+        "65000:1",
+        "65000:2"
+      ],
+      "label": "control",
+      "raw_export": [
+        "65000:1",
+        "65000:2"
+      ],
+      "replays": 2,
+      "verdict": "NO_VIOLATION"
+    }
+  ],
+  "scope": "ordinary peer config-gated stale policy result; not external-live",
+  "status": "PASS"
+}

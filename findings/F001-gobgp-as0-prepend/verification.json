@@ -1,0 +1,42 @@
+{
+  "baseline_source_commit": "d8432482aa237573e845a47bafcf13dc62249964",
+  "binary_identity_match": true,
+  "evidence_root": "/home/loging/recrafted-bgp-topo-fuzz/findings/F001-gobgp-as0-prepend/evidence",
+  "groups": [
+    {
+      "adj_out": "not verified; raw export UPDATE is used",
+      "bgpd_sha256": "30a2b61c126934b1194a5b56aa2059241d4caad9545d37df343e2fe49b8e3942",
+      "cleanup": "COMPLETE",
+      "exported_as_path": [
+        65020,
+        0,
+        65010
+      ],
+      "imported_as_path": [
+        0,
+        65010
+      ],
+      "label": "as0",
+      "verdict": "CONSTRAINT_VIOLATION"
+    },
+    {
+      "adj_out": "not verified; raw export UPDATE is used",
+      "bgpd_sha256": "30a2b61c126934b1194a5b56aa2059241d4caad9545d37df343e2fe49b8e3942",
+      "cleanup": "COMPLETE",
+      "exported_as_path": [
+        65020,
+        65020,
+        65010
+      ],
+      "imported_as_path": [
+        65020,
+        65010
+      ],
+      "label": "control",
+      "verdict": "NO_VIOLATION"
+    }
+  ],
+  "scope": "local config-gated semantic violation; not external-live",
+  "source_note": "hash identity does not independently prove build provenance",
+  "status": "PASS"
+}
