@@ -30,7 +30,20 @@
   },
   "as_path": {
     "sequence_block": "UPDATE_PathAttribute_002_AS_PATH_ShortLength_AS_SEQUENCE_AS2",
-    "attribute_block": "UPDATE_PathAttribute_002_AS_PATH_ShortLength"
+    "attribute_block": "UPDATE_PathAttribute_002_AS_PATH_ShortLength",
+    "extended_attribute_block": "UPDATE_PathAttribute_002_AS_PATH",
+    "segment_blocks": {
+      "1": "UPDATE_PathAttribute_002_AS_PATH_ShortLength_AS_SET_AS2",
+      "2": "UPDATE_PathAttribute_002_AS_PATH_ShortLength_AS_SEQUENCE_AS2",
+      "3": "UPDATE_PathAttribute_002_AS_PATH_ShortLength_AS_CONFED_SEQUENCE_AS2",
+      "4": "UPDATE_PathAttribute_002_AS_PATH_ShortLength_AS_CONFED_SET_AS2"
+    },
+    "extended_segment_blocks": {
+      "1": "UPDATE_PathAttribute_002_AS_PATH_AS_SET_AS2",
+      "2": "UPDATE_PathAttribute_002_AS_PATH_AS_SEQUENCE_AS2",
+      "3": "UPDATE_PathAttribute_002_AS_PATH_AS_CONFED_SEQUENCE_AS2",
+      "4": "UPDATE_PathAttribute_002_AS_PATH_AS_CONFED_SET_AS2"
+    }
   },
   "open": {
     "optional_parameter": "OPEN_Classic_CapabilityParameter",

@@ -11,7 +11,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from bgptopofuzz.frr_runtime import binary_metadata
 from bgptopofuzz.fuzzer import make_withdraw, parse_malformed_update
 from bgptopofuzz.jsonutil import write_json
-from scenario import aggregate_communities, contributor_union, downstream_communities, sessions_established
+from scenario import (
+    aggregate_communities, aggregate_snapshot_rule, contributor_union,
+    downstream_communities, sessions_established,
+)
 
 
 def read_json(path):
@@ -180,10 +183,19 @@ def main():
         assert aggregate in exported["state"]
         assert exported["state"][aggregate] == expected if wanted == "NO_VIOLATION" else \
             exported["state"][aggregate] == actual
+        oracle = aggregate_snapshot_rule(materialized, initial, final, aggregate,
+                                         export=exported["state"][aggregate])
+        expected_oracle_status = "CONSTRAINT_VIOLATION" if wanted == "CONSTRAINT_VIOLATION" \
+            else "SATISFIED"
+        assert oracle["status"] == expected_oracle_status
+        assert oracle["expected"] == expected
+        assert oracle["actual"] == {"dut": actual, "downstream": record["propagation"]["actual"],
+                                    "export": exported["state"][aggregate]}
+        assert oracle["coverage"] == ["downstream", "dut", "export"]
         assert record["verdict"] == wanted
         checks.append({"case": name, "status": "PASS", "verdict": wanted,
                        "initial": initial_union, "expected": expected, "actual": actual,
-                       "export_actual": exported["state"][aggregate]})
+                       "export_actual": exported["state"][aggregate], "oracle": oracle})
         records.append({"case": name, "root": str(root), "stack": record["stack"],
                         "wire_sha256": record["wire"]["pcap_sha256"],
                         "export": exported})

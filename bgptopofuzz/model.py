@@ -2,6 +2,7 @@ import copy
 import ipaddress
 import re
 
+from .as_path import normalize_declared_segments, policy_text, seed_segments
 from .errors import ExperimentError, UnsupportedExperiment
 from .jsonutil import semantic_sha256
 
@@ -331,12 +332,17 @@ def normalize_injection(raw, sessions, nodes):
     prefixes = set()
     for index, probe in enumerate(raw["probes"]):
         context = "injection.probes[%d]" % index
-        object_fields(probe, {"id", "prefix", "as_path", "next_hop", "med", "aigp", "selection"},
-                      context, {"id", "prefix"})
+        object_fields(probe, {"id", "prefix", "as_path", "as_path_segments", "next_hop",
+                              "med", "aigp", "selection"}, context, {"id", "prefix"})
         prefix = str(ipv4_network(probe["prefix"], context + ".prefix"))
         require(prefix not in prefixes, context + ".prefix duplicates another probe")
         prefixes.add(prefix)
         normalized = {"id": identifier(probe["id"], context + ".id"), "prefix": prefix}
+        require(not ("as_path" in probe and "as_path_segments" in probe),
+                context + " as_path and as_path_segments are mutually exclusive")
+        if "as_path_segments" in probe:
+            normalized["as_path_segments"] = normalize_declared_segments(
+                probe["as_path_segments"], context + ".as_path_segments")
         if "as_path" in probe:
             require(isinstance(probe["as_path"], list) and probe["as_path"],
                     context + ".as_path must be a non-empty list in a valid base seed")
@@ -564,7 +570,8 @@ def materialize(normalized):
         for session in sessions.values() if session["id"] == injection["session"]
         for side in ("left", "right") if session[side] == injection["speaker"])
     for probe in injection["probes"]:
-        probe.setdefault("as_path", [speaker["as"]])
+        if "as_path" not in probe and "as_path_segments" not in probe:
+            probe["as_path"] = [speaker["as"]]
         probe.setdefault("next_hop", speaker_endpoint["ip"])
         probe["origin"] = "IGP"
         if "selection" in probe:
@@ -619,9 +626,7 @@ def evaluate_declared_policy(policy, route):
         if "med" in match and route.get("med") != match["med"]:
             continue
         if "as_path" in match:
-            require(all(type(asn) is int for asn in route.get("as_path", [])),
-                    "declared AS-path matching currently requires an AS_SEQUENCE seed")
-            as_path = " ".join(str(asn) for asn in route.get("as_path", []))
+            as_path = policy_text(seed_segments(route))
             if re.search(match["as_path"], as_path) is None:
                 continue
         return {
@@ -728,7 +733,11 @@ def compile_fuzzer_binding(materialized):
     seeds = []
     for probe in injection["probes"]:
         seed = {"id": probe["id"], "prefix": probe["prefix"], "next_hop": probe["next_hop"],
-                "as_path": probe["as_path"], "origin": probe["origin"]}
+                "origin": probe["origin"]}
+        if "as_path_segments" in probe:
+            seed["as_path_segments"] = copy.deepcopy(probe["as_path_segments"])
+        else:
+            seed["as_path"] = probe["as_path"]
         if "med" in probe:
             seed["med"] = probe["med"]
         if "aigp" in probe:

@@ -5,6 +5,7 @@ from pathlib import Path
 import shutil
 import xml.etree.ElementTree as ET
 
+from .as_path import decode_segments, encode_segments, seed_segments
 from .errors import ExperimentError
 from .jsonutil import read_json, semantic_sha256, write_json
 
@@ -105,7 +106,15 @@ def prepare_open(packet, binding, catalog):
 
 def prepare_update(packet, binding, seed, catalog):
     attributes = descendant(packet, tag="Block", type="PathAttributes")
-    wanted = list(catalog["labels"]["base.ipv4_unicast"]["path_attributes"])
+    segments = seed_segments(seed)
+    four_octet = any(capability["code"] == 65 for capability in binding["open"]["capabilities"])
+    require(four_octet or all(asn <= 65535 for segment in segments for asn in segment["asns"]),
+            "four-octet AS_PATH requires the four-octet AS capability")
+    encoded_path = encode_segments(segments, 4 if four_octet else 2)
+    short_path = len(encoded_path) <= 255
+    path_name = catalog["as_path"]["attribute_block" if short_path else "extended_attribute_block"]
+    wanted = [path_name if name == catalog["as_path"]["attribute_block"] else name
+              for name in catalog["labels"]["base.ipv4_unicast"]["path_attributes"]]
     if "med" in seed:
         wanted.append(catalog["labels"]["attribute.med"]["block"])
     if "aigp" in seed:
@@ -126,27 +135,32 @@ def prepare_update(packet, binding, seed, catalog):
         keep_direct_children(aigp_body, {catalog["labels"]["attribute.aigp"]["metric_tlv"]})
         metric = descendant(aigp_body, tag="Data", type="AccumulatedIGPMetric")
         set_hex(metric, seed["aigp"], 8)
-    as_path = descendant(attributes, tag="Block", name=catalog["as_path"]["attribute_block"])
+    as_path = descendant(attributes, tag="Block", name=path_name)
     body = descendant(as_path, tag="Block", type="PathAttributeBody")
-    keep_direct_children(body, {catalog["as_path"]["sequence_block"]})
-    segment = descendant(body, tag="Block", type="ASPathSegment")
-    as_numbers = [element for element in segment.iter("Data") if element.get("type") == "ASNumber"]
-    require(len(as_numbers) == 1, "AS_PATH catalog must contain one ASNumber placeholder")
-    four_octet = any(capability["code"] == 65 for capability in binding["open"]["capabilities"])
-    require(all(asn <= 4294967295 for asn in seed["as_path"]), "AS number is outside four-octet range")
-    require(four_octet or all(asn <= 65535 for asn in seed["as_path"]),
-            "four-octet AS_PATH requires the four-octet AS capability")
-    require(len(seed["as_path"]) <= 255, "AS_PATH segment has more than 255 ASNs")
-    first = as_numbers[0]
-    for _ in seed["as_path"][1:]:
-        segment.append(copy.deepcopy(first))
-    as_numbers = [element for element in segment.iter("Data") if element.get("type") == "ASNumber"]
-    for element, asn in zip(as_numbers, seed["as_path"]):
-        element.set("bitlen", "32" if four_octet else "16")
-        set_hex(element, asn, 4 if four_octet else 2)
-    segment_length = descendant(segment, tag="Data", type="SegmentLength")
-    set_hex(segment_length, len(seed["as_path"]), 1)
-    require(byte_length(body) <= 255, "AS_PATH body exceeds the short-length variant")
+    block_names = catalog["as_path"]["segment_blocks" if short_path else "extended_segment_blocks"]
+    available = {child.get("name"): child for child in list(body)}
+    require(all(name in available for name in block_names.values()),
+            "AS_PATH catalog is missing a declared segment block")
+    for child in list(body):
+        body.remove(child)
+    for segment_value in segments:
+        segment = copy.deepcopy(available[block_names[str(segment_value["type"])]])
+        set_hex(descendant(segment, tag="Data", type="SegmentType"), segment_value["type"], 1)
+        as_numbers = [element for element in segment.iter("Data")
+                      if element.get("type") == "ASNumber"]
+        require(len(as_numbers) == 1, "AS_PATH catalog must contain one ASNumber placeholder")
+        first = as_numbers[0]
+        for _ in segment_value["asns"][1:]:
+            segment.append(copy.deepcopy(first))
+        as_numbers = [element for element in segment.iter("Data")
+                      if element.get("type") == "ASNumber"]
+        for element, asn in zip(as_numbers, segment_value["asns"]):
+            element.set("bitlen", "32" if four_octet else "16")
+            set_hex(element, asn, 4 if four_octet else 2)
+        set_hex(descendant(segment, tag="Data", type="SegmentLength"),
+                len(segment_value["asns"]), 1)
+        body.append(segment)
+    require(byte_length(body) == len(encoded_path), "AS_PATH template differs from typed segments")
     withdrawn = descendant(packet, tag="Block", type="WithdrawnRoutes")
     for child in list(withdrawn):
         withdrawn.remove(child)
@@ -167,6 +181,7 @@ def prepare_update(packet, binding, seed, catalog):
         elif field_type == "Prefix":
             element.set("value", prefix_bytes.hex(" "))
             element.set("bitlen", str(network.prefixlen))
+    require(byte_length(packet) <= 4096, "valid UPDATE exceeds the BGP maximum message length")
 
 
 def build_reference(template):
@@ -366,12 +381,8 @@ def parse_update(data, four_octet):
             [1, 2, 3, 4, 26]),
             "UPDATE must contain ORIGIN, AS_PATH, NEXT_HOP and optional MED/AIGP in canonical order")
     as_path = attributes[1][2]
-    require(len(as_path) >= 2 and as_path[0] == 2, "AS_PATH must start with AS_SEQUENCE")
-    count = as_path[1]
     width = 4 if four_octet else 2
-    require(len(as_path) == 2 + count * width, "AS_PATH segment length differs from its AS count")
-    numbers = [int.from_bytes(as_path[2 + index * width:2 + (index + 1) * width], "big")
-               for index in range(count)]
+    segments = decode_segments(as_path, width)
     next_hop = attributes[2][2]
     require(len(next_hop) == 4, "NEXT_HOP must be four bytes")
     med = None
@@ -391,15 +402,18 @@ def parse_update(data, four_octet):
     prefixes = parse_ipv4_nlri(nlri)
     require(len(prefixes) == 1, "base projector expects exactly one NLRI")
     prefix = prefixes[0]
-    return {
+    result = {
         "attributes": [{"flags": flags, "type": attr_type, "value": value.hex(" ")}
                        for flags, attr_type, value in attributes],
-        "as_path": numbers,
+        "as_path_segments": segments,
         "next_hop": str(ipaddress.IPv4Address(next_hop)),
         "med": med,
         "aigp": aigp_metric,
         "prefix": prefix,
     }
+    if len(segments) == 1 and segments[0]["type"] == 2:
+        result["as_path"] = segments[0]["asns"]
+    return result
 
 
 def parse_malformed_update(data, allow_partial=False):
@@ -480,7 +494,8 @@ def wire_records(sequence, binding, seed):
     require(packets[1]["length"] == 19, "KEEPALIVE must be exactly 19 bytes")
     update = packets[2]["update"]
     if "malformed" not in seed:
-        require(update["as_path"] == seed["as_path"], "wire AS_PATH differs from seed")
+        require(update["as_path_segments"] == seed_segments(seed),
+                "wire structured AS_PATH differs from seed")
         require(update["next_hop"] == seed["next_hop"], "wire NEXT_HOP differs from seed")
         if "med" in seed:
             require(update["med"] == seed["med"], "wire MED differs from seed")

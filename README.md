@@ -13,9 +13,10 @@
 - 从同一拓扑派生 socket、OPEN、AS_PATH、NEXT_HOP 和 InitGlobals，固定版本 ProtocolFuzzer 全量模板投影与真实发包；
 - FRR 10.7.1 配置、Batfish snapshot、静态 session/policy/Trace 检查、daemon 生效回读和独立约束提取；
 - rootless 在线 Observation、before/after/cleaned、独立 pcap、组内恢复和固定重放；
-- 单栈 route-set、MED 过滤/转换/保持、合法 AIGP metric 解析/保持，以及受限双候选 MED 选路 FeatureCard。
+- 单栈 route-set、MED 过滤/转换/保持、合法 AIGP metric 解析/保持，以及受限双候选 MED 选路 FeatureCard；
+- 结构化 AS_PATH 段输入、四字节 ASN、短/扩展长度投影，以及按当前 contributor 重算 community 的 R8 派生路由判定。
 
-**当前边界**：没有通用属性 AST、AIGP best-path 或完整 BGP tie-break。malformed 验收目前限定为 `todo/07-malformed-attribute-findings.md` 中的五类输入。Batfish/daemon `SATISFIED` 证明配置证据；`CONSTRAINT_VIOLATION` fixture 是 checker 负例；真实组级 `NO_VIOLATION` 只覆盖对应 FeatureCard，不是协议整体正确性证明。最新标准测试为216项 unittest 通过。
+**当前边界**：没有通用属性 AST、AIGP best-path 或完整 BGP tie-break。结构化属性与多阶段场景仅覆盖各 FeatureCard/finding 明确声明的子集，通用生成与动态场景统一仍为后续工作。Batfish/daemon `SATISFIED` 证明配置证据；`CONSTRAINT_VIOLATION` fixture 是 checker 负例；真实组级 `NO_VIOLATION` 只覆盖对应 FeatureCard，不是协议整体正确性证明。最近一次标准验收为310项 unittest 通过（`build/t13-tests-final.log`）；结构化 AS_SET 的真实 GoBGP 正例/对照和 R8 的 FRR 冻结 wire/RIB 核验见 `build/t13-structured-live-v1/verification.json`、`build/t13-f004-latest-verification.json`。
 
 ## 快速开始
 
@@ -139,7 +140,10 @@ X 对 T 的 import 拒绝 `198.51.100.0/24`，对 N 的 export 拒绝 `192.0.2.0
 - `todo/00-development-contract.md`：任务、证据、权限和完成定义；
 - `todo/01-architecture.md`：统一数据流、ConfigurationGroup、Batfish/ProtocolFuzzer 边界；
 - `todo/02-oracle-contract.md`：逐条 Oracle 推理、observer 视图和误判反例；
-- `todo/03-backlog.md`：T00–T10 实际执行状态和验收门槛；
+- `todo/03-backlog.md`：T00–T11 实际执行状态和验收门槛；
+- `todo/08-bug-driven-fuzzing-method.md`：六案的反向成因分析、通用实验改进和下一轮发现闭环；
+- `todo/09-oracle-template-guide.md`：Oracle 前后判定对比、结构化模板及各基础属性的修改方法；
+- `findings/README.md`：GoBGP/FRR 当前 master 的六个独立候选及各自复现证据；
 - `ref_from_stack_and_fuzzer/`：FRR/GoBGP 断言参考与旧 handoff，仅作历史材料。
 
 ## 核心判定原则

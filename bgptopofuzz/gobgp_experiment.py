@@ -9,6 +9,7 @@ import subprocess
 import sys
 import time
 
+from .as_path import observed_segments, policy_text
 from .errors import ExperimentError
 from .gobgp_lab import (
     as_path_set_name, binary_metadata, prefix_set_name, run_script, sha256_file, write_plan,
@@ -207,21 +208,7 @@ def validate_policy_evidence(materialized, node_id, evidence):
 
 
 def observed_as_path_text(path):
-    attributes = [attribute for attribute in path.get("attrs", []) if attribute.get("type") == 2]
-    if len(attributes) != 1:
-        raise ExperimentError("AS-path policy requires exactly one observed AS_PATH")
-    parts = []
-    for segment in attributes[0].get("as_paths", []):
-        kind = segment.get("segment_type")
-        values = segment.get("asns")
-        if kind not in (1, 2, 3, 4) or not isinstance(values, list) or \
-                segment.get("num") != len(values) or any(type(asn) is not int for asn in values):
-            raise ExperimentError("observed AS_PATH segment is incomplete")
-        separators = {1: ",", 2: " ", 3: " ", 4: ","}
-        delimiters = {1: ("{", "}"), 2: ("", ""), 3: ("(", ")"), 4: ("[", "]")}
-        left, right = delimiters[kind]
-        parts.append(left + separators[kind].join(str(asn) for asn in values) + right)
-    return " ".join(parts)
+    return policy_text(observed_segments(path))
 
 
 def as_path_set_matches(evidence, condition, path):

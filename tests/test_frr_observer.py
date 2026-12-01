@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from bgptopofuzz.frr_observer import as_path, canonical_nodes, route_table
+from bgptopofuzz.frr_observer import as_path, canonical_nodes, path_from_raw, route_table
 
 
 class FrrObserverTests(unittest.TestCase):
@@ -66,6 +66,14 @@ class FrrObserverTests(unittest.TestCase):
         ])
         with self.assertRaises(ValueError):
             as_path({"segments": [{"type": "as-set", "list": "65010"}]})
+
+    def test_community_dict_preserves_list_and_unknown_view_is_not_empty(self):
+        raw = {"valid": True, "peerId": "10.0.12.1", "community": {"list": ["65000:1"]}}
+        path = path_from_raw("203.0.113.0/24", raw, "detail", "10.0.12.1")
+        self.assertEqual(path["communities"], ["65000:1"])
+        path = path_from_raw("203.0.113.0/24", dict(raw, community={"unknown": []}),
+                             "detail", "10.0.12.1")
+        self.assertIsNone(path["communities"])
 
     def test_observation_records_the_collection_time(self):
         from bgptopofuzz.frr_observer import collect_observation

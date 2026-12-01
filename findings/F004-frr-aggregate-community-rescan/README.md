@@ -79,3 +79,9 @@ python3 findings/F004-frr-aggregate-community-rescan/tools/verify_evidence.py \
 `tools/community-rescan-fix.patch` 在全量重扫入口清空 community hash/cache。真实修复 ELF 而非 libtool wrapper 已运行同一实验；`tools/verification.json`、`tools/fix-verification.json` 是已有的机器核验结果。原始 FRR 源码没有被原地修改。
 
 同一根因的 ordinary community、extended community、large community 或 AS_PATH 表现不得拆成多个漏洞。没有证明外部攻击面或下游过滤安全影响。有限公开精确符号检索未发现直接匹配，见 `candidate.json`，不构成完整历史证明。
+
+## 主包 R8 复用更新（2026-11-30）
+
+`tools/scenario.py` 的最终判定和 `tools/verify_evidence.py` 的独立复核已改为调用 `bgptopofuzz/aggregate_oracle.py` 的 `R8:DERIVED_ROUTE_CURRENT_SOURCE`。规则从当前有效 contributor 重算 community，分别记录 DUT、downstream 和 export；无 removal witness 或逐前缀 detail 缺失时为 `INCOMPLETE`。这不表示统一动态 runner 已完成。
+
+原始 pcap、RIB、日志、RunRecord 和修复证据没有被改写。适配器使用全表发现 contributor、逐前缀 detail 读取属性，避免将 FRR 摘要缺字段当成空 community。原始三组冻结证据核验为 `build/t13-f004-frozen-verification.json`；最新 master 三组保存证据核验为 `build/t13-f004-latest-verification.json`，均 PASS。`manifest.sha256` 仅更新本次说明和判定辅助程序的哈希。

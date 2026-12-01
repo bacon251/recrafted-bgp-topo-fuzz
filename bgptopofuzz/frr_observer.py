@@ -75,7 +75,12 @@ def path_from_raw(prefix, original, table, peer, filtered=None):
     if isinstance(communities, str):
         communities = communities.split()
     if isinstance(communities, dict):
-        communities = communities.get("string", "").split()
+        if isinstance(communities.get("string"), str):
+            communities = communities["string"].split()
+        elif isinstance(communities.get("list"), list):
+            communities = communities["list"]
+        else:
+            communities = None
     return {
         "prefix": prefix,
         "peer": original.get("peerId", original.get("peer", {}).get("peerId") if isinstance(

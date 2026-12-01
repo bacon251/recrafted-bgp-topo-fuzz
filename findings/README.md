@@ -2,6 +2,8 @@
 
 每个目录独立保存拓扑、实际配置、输入/模板、中间文件、原始证据、复现脚本和核验器。分类严格区分本地语义缺陷、管理面 bug-only 与外部安全问题；尚未声称全球首创。
 
+六案的反向成因分析、配置/模板/Oracle 改进及“发现漏洞→补通用能力→发现新漏洞”的闭环见 [漏洞反向分析驱动的实验方法](../todo/08-bug-driven-fuzzing-method.md)。该文档区分已接入能力与 PENDING 设计，不把 finding 专用场景冒充通用生成器。扩展前后的具体判定范围和基础属性修改方式见 [Oracle 与模板指南](../todo/09-oracle-template-guide.md)。
+
 | ID | 协议栈 | 缺陷 | 范围 | 入口 |
 |---|---|---|---|---|
 | F001 | GoBGP 当前 HEAD | AS 0 prepend 生成并传播保留 AS | runtime-confirmed，config-gated | [说明](F001-gobgp-as0-prepend/README.md) |

@@ -1,0 +1,16 @@
+[
+  {
+    "id": "structured-aspath-set",
+    "disposition": "valid",
+    "seed": "P-IMPORT",
+    "include_base_attributes": true,
+    "raw_attributes": []
+  },
+  {
+    "id": "structured-aspath-sequence-control",
+    "disposition": "valid",
+    "seed": "P-IMPORT",
+    "include_base_attributes": true,
+    "raw_attributes": [{"flags": 64, "type": 2, "value": "02 01 fd f2"}]
+  }
+]

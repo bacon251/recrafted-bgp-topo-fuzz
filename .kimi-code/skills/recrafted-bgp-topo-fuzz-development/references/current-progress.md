@@ -1,6 +1,6 @@
 # Current Progress
 
-最后更新：2026-11-28（Asia/Shanghai）
+最后更新：2026-11-30（Asia/Shanghai）
 
 ## 权威现场
 
@@ -220,3 +220,21 @@
 - FRR AS4_PATH AS0 的当前 master 触发已有公开记录 `issues/23576`、`issues/8941`，不计新漏洞；早期 Oracle 扁平 AS_PATH/segment 不匹配是工具问题。新式 peer 的实际路由正常保留。
 - 最新通用规则覆盖 EC remove、AS4_PATH disposition 和邻居级 path-attribute withdraw。FRR F007 已在同一 master 完成双 replay 正例、相同输入无配置双 replay、独立策略/配置/wire/RIB 核验；`findings/F007-frr-path-attribute-withdraw/verification.json` 与 `build/F007-package-check-v3/verification.json` 均 PASS。每栈现有三个独立 runtime-confirmed 候选，均为本地 config-gated，不声称 external-live。
 - 当前全量 unittest 为295项通过，日志 `build/t11-path-attribute-tests-v4.log`；先前版本和失败实验不得拼接成新版本的验收。
+
+
+## T12 漏洞驱动方法沉淀（2026-11-30）
+
+- 新增 `todo/08-bug-driven-fuzzing-method.md`：将 F001/F002/F004/F005/F006/F007 逐一反向映射到配置域、属性结构、observer、Oracle 和动态事件能力缺口，给出“候选→真实证据→通用改进→新组合”的闭环。`findings/README.md` 和根 README 已加入口。
+- 关键事实：当前 `as_path_prepend` 动作允许 ASN0，合法基础 probe 仍要求 ASN≥1；GoBGP 运行时 AS-path policy 判定保留段结构，但基础输入/声明期求值仍主要是扁平 AS_SEQUENCE，AS_SET 是显式 raw case。自动结构化生成仍为 PENDING。
+- F004 聚合重扫只有 finding 包中的固定 scenario，主包没有通用聚合状态机；F005/F007 有主框架规则但仅覆盖文档声明的窄子集。下轮设计按结构化属性/策略方言→统一动态事件→FeatureCard 覆盖生成→新机制候选排序，均不视为已完成。
+- 本次只有文档与索引修改，没有协议代码变化，没有重跑六个已通过的协议实验。`python3 build/t12-validate-method-doc.py` 的32项链接/结构/边界检查通过，结果 `build/t12-doc-verification.json`；`git diff --check` 通过。295项 unittest 是此前实现的验收记录，不冒充本轮新增验证。
+- 已请求 Codex 审查本方法，但本机令牌撤销导致401，未得到评审。请求 `build/t12-method-review-request.md`、失败日志 `build/t12-method-codex-review.log`；输出文件为空，不得记成已评审。历史 F002/F004 Codex 意见只作限定范围内的参考。
+
+
+## T13 Oracle 与结构化模板已验收（2026-11-30）
+
+- 对比基线为 `264318b`，六案已有规则为 `06cb928`。本次实际新增：`as_path_segments` 统一驱动物化、ProtocolFuzzer 段块、R0 wire 解码、GoBGP policy 文本和 prepend observer；`aggregate_oracle.py` 的 R8 当前 contributor 重算，并接入 F004 scenario/冻结核验。指南 `todo/09-oracle-template-guide.md` 给出前后判定和全部基础属性修改方法。
+- 结构化合法 probe 禁止 AS0/空段，旧 `as_path` 快捷形式不变，二者互斥；支持四种段类型、两/四字节 ASN、短/扩展长度。不同类型可以编码不代表任意会话/policy 合法；Batfish 结构化输入 fail closed，完整正则方言仍未实现。
+- R8 要求有效 contributor、唯一来源、逐前缀 community detail 和 removal witness；DUT/downstream/export 分别记录。F004 仍不是统一动态 runner，原始证据未修改，manifest 已同步辅助代码和说明哈希。
+- 验收：源码与 sdist 各310项 unittest 通过（`build/t13-tests-final.log`、`build/t13-sdist-tests.log`）。GoBGP 结构化 AS_SET 无 raw AS_PATH 覆盖，真实正例为 IMPORT_ROUTE_DENIED_PRESENT，普通 SEQUENCE 正常拒绝，`build/t13-structured-live-v1/verification.json` PASS。F004 原始/最新 master 三组冻结证据均通过 R8，`build/t13-f004-frozen-verification.json`、`build/t13-f004-latest-verification.json` PASS。
+- 标准构建通过。系统 Python 无 ensurepip，未改系统环境；wheel 用 pip target + `python -I` 验证，基础 wire 与源码一致，`build/t13-wheel-verification.json` PASS。Codex 新审查仍因 refresh token  revoked 401 未执行，不能记作评审。

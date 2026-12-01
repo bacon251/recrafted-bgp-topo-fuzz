@@ -10,6 +10,9 @@ import sys
 import time
 import traceback
 
+from bgptopofuzz.aggregate_oracle import (
+    aggregate_community_rule, contributor_union as current_contributor_union,
+)
 from bgptopofuzz.errors import ExperimentError
 from bgptopofuzz.frr_effective import route_map_check
 from bgptopofuzz.frr_observer import path_from_raw, route_table
@@ -86,25 +89,37 @@ def contributor_communities(snapshot, prefix):
     return set(communities)
 
 
+def rib_paths(materialized, snapshot):
+    aggregate = next(probe["prefix"] for probe in materialized["injection"]["probes"]
+                     if probe["id"] == "P-AGG")
+    network = ipaddress.ip_network(aggregate)
+    table = route_table(snapshot["dut_rib"], "rib", None)
+    result = []
+    for prefix, paths in table.items():
+        if prefix == aggregate or not ipaddress.ip_network(prefix).subnet_of(network):
+            result.extend(paths)
+            continue
+        detail = snapshot["contributor_details"].get(prefix)
+        if not isinstance(detail, dict) or not isinstance(detail.get("paths"), list):
+            raise ExperimentError("contributor per-prefix detail is missing: " + prefix)
+        result.extend(path_from_raw(prefix, original, "rib", snapshot["injection_peer"])
+                      for original in detail["paths"])
+    return result
+
+
 def contributor_union(materialized, snapshot):
     aggregate = next(probe for probe in materialized["injection"]["probes"] if probe["id"] == "P-AGG")
-    network = ipaddress.ip_network(aggregate["prefix"])
-    declared = {probe["prefix"] for probe in materialized["injection"]["probes"] if probe["id"] != "P-AGG"}
-    table = route_table(snapshot["dut_rib"], "rib", None)
-    actual = {prefix for prefix in table if ipaddress.ip_network(prefix).subnet_of(network) and
-              prefix != aggregate["prefix"]}
-    if actual - declared:
-        raise ExperimentError("RIB contains an undeclared contributor")
-    result = set()
-    for probe in materialized["injection"]["probes"]:
-        if probe["id"] == "P-AGG":
-            continue
-        if route_present(snapshot, probe["prefix"]):
-            communities = contributor_communities(snapshot, probe["prefix"])
-            if "65535:6" in communities or "llgr-stale" in communities:
-                raise ExperimentError("LLGR stale handling requires a separate feature contract")
-            result.update(communities)
-    return result
+    return current_contributor_union(materialized, aggregate["prefix"], rib_paths(materialized, snapshot))
+
+
+def aggregate_snapshot_rule(materialized, initial, withdrawn, aggregate, export=None):
+    observation = {"initial_rib": rib_paths(materialized, initial),
+                   "current_rib": rib_paths(materialized, withdrawn),
+                   "dut": aggregate_path(withdrawn, aggregate),
+                   "downstream": downstream_path(withdrawn, aggregate)}
+    if export is not None:
+        observation["export"] = {"prefix": aggregate, "communities": export}
+    return aggregate_community_rule(materialized, aggregate, observation)
 
 
 def aggregate_signature(snapshot, prefix):
@@ -508,34 +523,33 @@ def main():
                                  not route_present(state, probes["P-A"]["prefix"]) and
                                  route_present(state, probes["P-B"]["prefix"]) and
                                  route_present(state, aggregate))
-        expected = sorted(contributor_union(materialized, withdrawn))
-        removal_witness = sorted(set(initial_union) - set(expected))
+        oracle = aggregate_snapshot_rule(materialized, initial, withdrawn, aggregate)
+        expected = oracle.get("expected") or []
+        removal_witness = oracle["removal_witness"]
+        actual = oracle["actual"].get("dut", [])
+        record["oracle"] = oracle
         record["removal_witness"] = removal_witness
         record["expected"] = {"community_after_withdraw": expected,
                               "source": "union of all currently valid non-aggregate contributor paths"}
-        actual = sorted(aggregate_communities(withdrawn, aggregate))
         record["actual"] = {"communities_after_withdraw": actual,
                             "metric": aggregate_metric(withdrawn, aggregate)}
         record["downstream_rib"] = withdrawn["downstream_rib"]
         write_json(output / "withdrawn-observation.json", withdrawn)
         record["process_alive"] = os.kill(int((runtime / dut / "bgpd.pid").read_text().strip()), 0) is None
-        mismatches = actual != expected
-        try:
-            downstream_actual = sorted(downstream_communities(withdrawn, aggregate))
-            mismatches = mismatches or downstream_actual != expected
-            record["propagation"] = {"verdict": "CONSTRAINT_VIOLATION" if downstream_actual != expected
-                                     else "NO_VIOLATION", "expected": expected,
-                                     "actual": downstream_actual}
-        except (ExperimentError, KeyError, ValueError) as error:
-            record["propagation"] = {"verdict": "INCOMPLETE", "reason": str(error)}
-        record["verdict"] = "CONSTRAINT_VIOLATION" if mismatches and removal_witness else \
-            "INCOMPLETE" if not removal_witness or record["propagation"]["verdict"] == "INCOMPLETE" \
-            else "NO_VIOLATION"
-        if actual != expected:
-            record["code"] = "AGGREGATE_COMMUNITY_UNION_MISMATCH"
-        elif record["propagation"]["verdict"] == "CONSTRAINT_VIOLATION":
-            record["code"] = "AGGREGATE_COMMUNITY_PROPAGATION_MISMATCH"
-        record["rule"] = "aggregate communities equal the current valid contributor union after the declared route-map and withdrawal updates"
+        downstream_actual = oracle["actual"].get("downstream")
+        record["propagation"] = {
+            "verdict": "INCOMPLETE" if downstream_actual is None else
+                       "CONSTRAINT_VIOLATION" if "downstream" in oracle["mismatches"] else "NO_VIOLATION",
+            "expected": expected, "actual": downstream_actual}
+        if downstream_actual is None:
+            record["propagation"]["reason"] = oracle.get("reason", "downstream view is unobserved")
+        verdicts = {"CONSTRAINT_VIOLATION": "CONSTRAINT_VIOLATION", "SATISFIED": "NO_VIOLATION"}
+        record["verdict"] = verdicts.get(oracle["status"], "INCOMPLETE")
+        if oracle["status"] == "CONSTRAINT_VIOLATION":
+            record["code"] = oracle["code"]
+        elif oracle["status"] == "INCOMPLETE":
+            record["incomplete_reason"] = oracle.get("reason")
+        record["rule"] = oracle["rule"]
     except Exception as error:
         if "actual" not in record or "expected" not in record:
             record["verdict"] = "INCOMPLETE"

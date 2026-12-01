@@ -153,6 +153,9 @@ def policy_decisions(bf, materialized, constraints, output):
         groups.setdefault(key, []).append(rule)
     results = []
     for (node, policy_name, direction), rules in sorted(groups.items()):
+        if any("as_path" not in rule["input"] for rule in rules):
+            raise ExperimentError("Batfish structured AS_PATH input is not implemented; "
+                                  "use the runtime segment-aware oracle")
         routes = [BgpRoute(
             network=rule["input"]["prefix"],
             originatorIp=speaker["router_id"],

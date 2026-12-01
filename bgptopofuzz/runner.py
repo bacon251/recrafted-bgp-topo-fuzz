@@ -11,6 +11,7 @@ import sys
 import time
 
 from .attributes import declared_attribute_wire_rule
+from .as_path import seed_segments
 from .policy_transform import frr_prepend_rule
 from .as4_disposition import as4_path_disposition
 from .path_attribute_filter import path_attribute_withdraw_rule
@@ -191,7 +192,7 @@ def validate_pcap_rows(rows, binding, seed, expected_wire, declared_sequence_sha
             update_route = parse_update(update["data"], any(
                 capability["code"] == 65 for capability in binding["open"]["capabilities"]))
             semantic_checks = {
-                "speaker_as_path": update_route["as_path"] == seed["as_path"],
+                "speaker_as_path": update_route["as_path_segments"] == seed_segments(seed),
                 "speaker_next_hop": update_route["next_hop"] == seed["next_hop"],
                 "speaker_nlri": update_route["prefix"] == seed["prefix"],
                 "speaker_med": update_route["med"] == seed.get("med"),

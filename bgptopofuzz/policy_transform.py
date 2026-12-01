@@ -2,6 +2,7 @@ import ipaddress
 import re
 import struct
 
+from .as_path import decode_segments, observed_segments
 from .errors import ExperimentError
 from .fuzzer import parse_ipv4_nlri, parse_malformed_update
 
@@ -10,19 +11,7 @@ RFC_7607 = "https://www.rfc-editor.org/rfc/rfc7607#section-2"
 
 
 def path_segments(path):
-    attributes = [attribute for attribute in path.get("attrs", [])
-                  if attribute.get("type") == 2]
-    if len(attributes) != 1:
-        raise ExperimentError("AS_PATH transformation requires exactly one observed AS_PATH")
-    result = []
-    for segment in attributes[0].get("as_paths", []):
-        kind = segment.get("segment_type")
-        asns = segment.get("asns")
-        if kind not in (1, 2, 3, 4) or not isinstance(asns, list) or \
-                segment.get("num") != len(asns) or any(type(asn) is not int for asn in asns):
-            raise ExperimentError("AS_PATH transformation requires complete segment evidence")
-        result.append({"type": kind, "asns": list(asns)})
-    return result
+    return observed_segments(path)
 
 
 def prepend_segments(segments, asn, repeat):
@@ -235,20 +224,9 @@ def wire_segments(messages, prefix):
         if len(attributes) != 1:
             raise ExperimentError("export UPDATE must have exactly one AS_PATH")
         data = bytes.fromhex(attributes[0]["value"])
-        segments = []
-        offset = 0
-        while offset < len(data):
-            if offset + 2 > len(data):
-                raise ExperimentError("export AS_PATH has a truncated segment header")
-            kind, count = data[offset], data[offset + 1]
-            if kind not in (1, 2, 3, 4) or count == 0 or offset + 2 + 4 * count > len(data):
-                raise ExperimentError("export AS_PATH segment is invalid")
-            asns = [int.from_bytes(data[offset + 2 + index * 4:offset + 6 + index * 4], "big")
-                    for index in range(count)]
-            segments.append({"type": kind, "asns": asns})
-            offset += 2 + 4 * count
-        if offset != len(data):
-            raise ExperimentError("export AS_PATH length differs from its segments")
+        segments = decode_segments(data, 4)
+        if any(not segment["asns"] for segment in segments):
+            raise ExperimentError("export AS_PATH segment is empty")
         paths.append(segments)
     if len(paths) != 1:
         raise ExperimentError("expected exactly one attributable export UPDATE")

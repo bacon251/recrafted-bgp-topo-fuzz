@@ -170,9 +170,24 @@ FeatureCard 必须给出：`input validity → expected parse disposition → ex
 9. observer 全表缺字段但逐前缀有值，不得报属性剥离；
 10. malformed 输入按预期拒绝/断连，不得报约束绕过；
 11. after 前断连或 pcap 缺 UPDATE，本轮不得形成 finding；
-12. cleaned 失败保留 after finding，同时阻止后续种子。
+12. cleaned 失败保留 after finding，同时阻止后续种子；
+13. 聚合撤销没有 removal witness，不得记通过；
+14. FRR 全表摘要缺 community、逐前缀 detail 有值时，不得报属性被剥离，也不得将 contributor 错判为空；
+15. DUT 聚合残留不能被正确的下游或 export 视图清除。
 
-## 14. R9：被引用策略集合的更新（按需启用）
+## 14. R8：派生路由按当前来源重算（按需启用）
+
+**思路**：聚合等派生路由的属性不是初始输入的快照。每次声明的配置更新、重扫或 contributor 撤销后，都应从当时仍有效的来源路径重新求值，再分别比较 DUT、出口 wire 和下游。
+
+- 当前验收范围是 `as-set` 聚合的 community 并集及固定重扫/撤销场景，不包含任意聚合 route-map 的社区改写、完整选路或统一动态调度。聚合配置、route-map、事件和稳定阶段属于 R0 前提。
+- 用全表发现当前 contributor，用逐前缀 detail 读取完整 community。全表摘要缺字段不能解释为空集合；来源 peer、路径有效性、本地聚合身份和下游 peer 必须唯一匹配。
+- `history/damped/removed/local/aggregated` contributor、同前缀多路径歧义、未声明的额外 contributor、LLGR stale 路径和未建模语义均为 `INCOMPLETE`。普通单来源有效路径目前不要求额外 best-path 证明，不能推广到多来源聚合。
+- `expected = union(当前有效 contributor.communities)`；`initial_expected - expected` 必须非空，形成实际 removal witness。没有属性应删除时为 `INCOMPLETE`，不能以集合相等记通过。
+- `bgptopofuzz/aggregate_oracle.py` 输出 `R8:DERIVED_ROUTE_CURRENT_SOURCE`，按 `dut/downstream/export` 逐项保存 expected、actual、coverage 和 mismatch。DUT 不一致为 `AGGREGATE_COMMUNITY_UNION_MISMATCH`，仅传播阶段不一致为 `AGGREGATE_COMMUNITY_PROPAGATION_MISMATCH`。
+- 调用方未请求 export 视图时必须明确记录 `unobserved_stages=["export"]`；F004 的完整验收仍需独立解析出口 pcap 并纳入 export 比较。下游正确不能清除 DUT 已成立的违反。
+- 同一派生链只形成一个 finding；community 类型、AS_PATH 或引用计数的同根表现不得拆成多个漏洞。
+
+## 15. R9：被引用策略集合的更新（按需启用）
 
 **思路**：route-map 的 set 动作引用一个可编辑集合时，集合内容变化后，既有路径也应符合当前生效策略，而不是仅对新输入使用新值。
 
@@ -181,7 +196,7 @@ FeatureCard 必须给出：`input validity → expected parse disposition → ex
 - 对照可显式触发 route-map set 事件，必须证明更新后的集合在所有阶段生效。该事件附带的其他属性变化只用于对照，不冒充目标 finding。
 - 普通 peer 的集合更新与聚合 contributor 引用计数是不同规则；不同集合类型或 add/delete/replace 变体不得自动拆成独立漏洞。
 
-## 15. R10：显式 path-attribute treat-as-withdraw（按需启用）
+## 16. R10：显式 path-attribute treat-as-withdraw（按需启用）
 
 **思路**：daemon 已生效的邻居级属性处置发生在普通 route policy 之前。对实际 wire 中携带的目标属性，应撤销其 NLRI，而不是仅忽略属性后继续接受路由。
 

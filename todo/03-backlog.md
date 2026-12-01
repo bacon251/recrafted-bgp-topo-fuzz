@@ -187,3 +187,57 @@
 - FRR 最新构建源码为 `8444060ab1c69bd9627b2a665a704c41b1e60d27`，bgpd SHA-256=`e69b83c991f8f9887f244e928828cb4f09c3c450c692d27fd10b3c0791f11a70`；F004/F005 已在此版本重新运行并通过原始 wire、对照和独立核验。
 - GoBGP F006 已建立独立包：非目标 REMOVE 错误删除 non-transitive EC；两次正例、相同输入无动作对照及目标删除对照通过。通用模型、配置读回和 R3 独立 EC Oracle 已接入主 runner，不按 case ID 特判。
 - 当前295项 unittest 通过；AS4_PATH AS0 只作公开已知问题回归，不计入新漏洞数量。FRR path-attribute withdraw 的第三个独立候选 F007 已完成正例/同输入无配置双 replay、最终 pcap 哈希与独立核验，包入口 `findings/F007-frr-path-attribute-withdraw/reproduce.sh`。项目隔离构建 `python3 -m build --outdir build/t11-final-dist` 通过。
+
+
+## T12 漏洞反向分析驱动的实验能力闭环 — IN_PROGRESS
+
+**唯一问题**：如何把六个已验证候选转化为可复用的配置、属性结构、独立判定和动态状态能力，而不是保存六个只会识别原报文的脚本。
+
+**输入和最小输出**：F001/F002/F004/F005/F006/F007 的原始证据、当前实现和实验边界；输出反向能力缺口、通用改进方法、下一轮覆盖单元和验收标准。
+
+**不做什么**：不为写文档重复运行已通过的协议实验；不把同根变体凑成新漏洞；不把 PENDING 的自动生成、聚合统一状态机或完整 AS_PATH 正则求值写成已完成。
+
+**保留或推翻的旧机制**：保留 ExperimentSpec/FuzzerBinding、独立读回、ProtocolFuzzer 投影、分阶段 observer 和主 runner；推翻只在合法扁平 AS_SEQUENCE、单值属性及单次 announce 上扩大包数的思路。
+
+**语义约束与反例**：合法 wire、malformed 输入与配置生成的禁止输出分开；AS-path policy 文本必须保留段结构并限制正则方言；动态场景需要事件前后配置、wire、来源归因、稳定观察和清理；缺证据为 INCOMPLETE。
+
+### T12a 方法文档与索引 — DONE
+
+- **实际修改位置**：`todo/08-bug-driven-fuzzing-method.md`、`findings/README.md`、`README.md` 和项目进度记录。此次没有协议或实验代码改动。
+- **内容**：六案逐项映射“旧缺口→独立 expected→已接入能力→待扩展方向”，明确 AS0 应进入 policy 动作参数域；F002 的结构化运行时判定不等于全结构自动生成；F004 仍是固定多阶段 scenario；另给出统一动态事件模型、候选发现流程及 P1–P4 验收门槛。
+- **实际验收**：`python3 build/t12-validate-method-doc.py` 对方法文档、索引、backlog 和进度记录执行32项链接/结构/边界检查通过，结果 `build/t12-doc-verification.json`；`git diff --check` 通过。初次核验发现 Codex 在认证失败前创建了空输出文件，已修正验证器检查空文件而非仅检查存在性，未把空文件当评审。
+- **证据层级**：本次是文档和只读源码边界复核；六个候选的运行时证据仍以各自 finding 为准，不重述为本轮新实验。已记录的295项 unittest 是此前实现验收结果，不是本次新增测试。
+
+### T12b 通用能力与下一轮新机制实验 — PENDING
+
+- **实际修改位置与验收命令**：待按 `todo/08-bug-driven-fuzzing-method.md` 第8节分别建立最小任务；尚未实施，不能提前写完成命令或 DONE。
+- **顺序**：结构化属性/策略方言→动态事件与 F004 主框架整合→FeatureCard 覆盖生成→新组合实验和候选台账。
+- **剩余边界**：必须由真实新增语义组合、独立对照和原始 wire/RIB 证明能力增长；仅重现已知 finding 不算通用化完成。Codex 本轮审查因令牌撤销未执行，见 `build/t12-method-codex-review.log`，后续复核不能替代真实验证。
+
+
+## T13 Oracle 扩展与结构化 AS_PATH 模板 — DONE
+
+**唯一问题**：能否把六案仍分散的判定和输入能力合入主框架，明确前后可判定范围，而不是为每个 finding 保存一个 raw payload 或私有判定脚本。
+
+**输入和最小输出**：基线 `264318b`、六案后的 `06cb928`、F002/F004 证据和当前主包。输出结构化 AS_PATH 输入/投影、R8 派生路由规则、F004 场景复用、前后能力对照和基础属性修改指南。
+
+**不做什么**：不实现统一动态 runner、任意 AS-path 正则或聚合 route-map、EC 全类型结构化生成、反馈引导；不重复计数已知漏洞；不为写文档重跑所有 finding。
+
+**保留或推翻的旧机制**：保留 `as_path` 合法 AS_SEQUENCE 快捷形式、既有 R0–R10 和 ProtocolFuzzer 投影；推翻合法 AS_SET 必须手写 raw bytes、F004 只能在 scenario 内计算 expected 的限制。
+
+**语义约束与反例**：`as_path` 与 `as_path_segments` 互斥；合法结构化输入禁止 AS0/空段，observer/wire 可以保留 AS0 供独立规则判断。段顺序、集合成员、四字节宽度、实际长度和 reference 兼容性必须验证。R8 要求当前有效 contributor、逐前缀 detail、唯一来源和 removal witness；缺视图、LLGR、额外或歧义路径为 INCOMPLETE。
+
+**实际修改位置**：
+- `bgptopofuzz/as_path.py`、`model.py`、`fuzzer.py`、`gobgp_experiment.py`、`policy_transform.py`、`runner.py`、`assets/bgp/catalog.json`：结构化段模型、四种段类型、两/四字节编码、短/扩展长度和 R0 结构比较；Batfish 对结构化输入 fail closed。
+- `bgptopofuzz/aggregate_oracle.py`、`frr_observer.py`、F004 `tools/scenario.py`/`verify_evidence.py`：R8 当前 contributor 重算及 DUT/downstream/export 分阶段判定；全表发现 contributor、detail 读取属性，未知 community 表示不当作空表。
+- `examples/aspath-structured-base.json`、`examples/aspath-structured-cases.json`、`tests/test_as_path.py`、`tests/test_aggregate_oracle.py`、`tests/test_frr_observer.py`。
+- `todo/02-oracle-contract.md`、`todo/09-oracle-template-guide.md`、根 README、findings 索引和 F004 说明/哈希。
+
+**实际验收**：
+- `python3 -m unittest discover -s tests -v`：310 项通过，`build/t13-tests-final.log`；从 sdist 再运行310项通过，`build/t13-sdist-tests.log`。
+- GoBGP 实际 master 二进制 SHA-256=`30a2b61c126934b1194a5b56aa2059241d4caad9545d37df343e2fe49b8e3942`。结构化 AS_SET case 无 raw AS_PATH 覆盖，pcap/observer 保留 type1，独立 policy expected=reject，actual global RIB=present，得到 `IMPORT_ROUTE_DENIED_PRESENT`；普通 SEQUENCE 对照为 `NO_VIOLATION`。`build/t13-structured-live-v1/verification.json` 全部 PASS。该闭环验证新输入路径发现已知 F002，不新增漏洞计数。
+- F004 原始三组冻结证据和最新 master `8444060ab1c69bd9627b2a665a704c41b1e60d27` 的三组保存证据，经主包 R8 重算均为 rescan 违反、quiesced/no-map 正常，DUT/downstream/export 完整。`build/t13-f004-frozen-verification.json`、`build/t13-f004-latest-verification.json` 均 PASS。F004 全包 `sha256sum -c manifest.sha256` 1397 项通过；原始 wire/RIB/日志未修改。
+- `python3 -m build --outdir build/t13-dist` 成功。系统缺 `ensurepip`，没有安装系统包；使用 pip `--target` 和 `python -I` 验证 wheel 独立编译/投影，基础结构化 wire 与源码逐字节一致，`build/t13-wheel-verification.json` PASS。
+- `git diff --check`、新增 JSON 语法检查通过。Codex 实际审查再次因令牌撤销401而未执行，见 `build/t13-oracle-template-codex-review.log`，未记成完成评审。
+
+**剩余边界**：结构化 AS_PATH 不等于任意正则或 Batfish 静态支持；CONFED 只保证编码，不自动证明普通 eBGP 语义。R8 是主包纯规则及现有固定场景复用，不是统一动态调度；其他 EC 类型、聚合 route-map、自动覆盖生成和统一事件模型继续按 T12 后续任务实施。
